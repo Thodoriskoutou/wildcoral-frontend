@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte'
-	import { resetPassword } from 'sveltekit-medusa-sdk/auth'
+	import { resetCustomerPassword } from '#lib/medusa/customer-auth.remote.js'
 	import { cn } from '#lib/utils.js'
 	import { createAuthForm } from './create-auth-form.svelte.js'
 	import { resetMessages } from './auth-messages.js'
@@ -25,7 +25,7 @@
 	} = $props()
 
 	const auth = createAuthForm(() => ({
-		form: resetPassword,
+		form: resetCustomerPassword,
 		messages,
 		onsuccess,
 		onswitch,
@@ -37,6 +37,6 @@
 	<!-- The reset token comes from the URL, not user input. Post it as a hidden field under the
 	     form's own field name; native form submission sends DOM values, so no field-state seeding
 	     is needed and `value` stays a plain reactive binding (SSR-safe, no effect/derived). -->
-	<input type="hidden" name={resetPassword.fields.token?.as('text').name} value={token} />
+	<input type="hidden" name={resetCustomerPassword.fields.token?.as('text').name} value={token} />
 	{@render children()}
 </form>

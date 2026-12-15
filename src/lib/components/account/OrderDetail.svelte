@@ -12,11 +12,55 @@
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 	import OrderStatusBadge from './OrderStatusBadge.svelte';
 	import OrderTimeline from './OrderTimeline.svelte';
+	import { requestOrderTransfer } from '#lib/medusa/transfers.remote.js';
+	import { endGuestOrderTracking } from '#lib/medusa/guest-tracking.remote.js';
+	import { goto } from '$app/navigation';
 
-	let { order, backHref = '/account#orders' }: { order: OrderView; backHref?: string } = $props();
+	let {
+		order,
+		backHref = '/account#orders',
+		transferable = false,
+		allowReturn = false,
+		guestSession = false
+	}: { order: OrderView; backHref?: string; transferable?: boolean; allowReturn?: boolean; guestSession?: boolean } = $props();
 
 	const fmtDate = (d: string) => formatDate(d);
 	const money = (n: number | null) => formatPrice(n, order.currency);
+	let transferPending = $state(false);
+	let transferSent = $state(false);
+	let transferFailed = $state(false);
+	let endingGuestSession = $state(false);
+	let guestSessionFailed = $state(false);
+
+	async function sendTransferRequest() {
+		if (transferPending) return;
+		transferPending = true;
+		transferSent = false;
+		transferFailed = false;
+		try {
+			await requestOrderTransfer(order.id);
+			transferSent = true;
+		} catch {
+			transferFailed = true;
+		} finally {
+			transferPending = false;
+		}
+	}
+
+	async function endGuestSession() {
+		if (endingGuestSession) return;
+		endingGuestSession = true;
+		guestSessionFailed = false;
+		try {
+			await endGuestOrderTracking();
+			await goto(l('/order-track'), { invalidateAll: true });
+		} catch {
+			guestSessionFailed = true;
+		} finally {
+			endingGuestSession = false;
+		}
+	}
+
 	// Tracking links come from whoever fulfilled the order in Medusa; only follow real web links.
 	const safeUrl = (u: string | null) => (u && /^https?:\/\//i.test(u) ? u : null);
 	// Opens the contact form on "My order" with this order number filled in.
@@ -27,9 +71,24 @@
 </script>
 
 <div class="mx-auto max-w-5xl px-8 md:px-16 lg:px-24 pb-32">
-	<a href={l(backHref)} class="mb-10 inline-flex items-center gap-2 text-sm text-gray-600 transition-opacity hover:opacity-70">
-		<ArrowLeft class="size-4" /> {t('All orders')}
-	</a>
+	<div class="mb-10 flex flex-wrap items-center justify-between gap-4">
+		<a href={l(backHref)} class="inline-flex items-center gap-2 text-sm text-gray-600 transition-opacity hover:opacity-70">
+			<ArrowLeft class="size-4" /> {t('All orders')}
+		</a>
+		{#if guestSession}
+			<button
+				type="button"
+				onclick={endGuestSession}
+				disabled={endingGuestSession}
+				class="text-sm underline underline-offset-4 disabled:opacity-50"
+			>
+				{endingGuestSession ? t('Signing out…') : t('End guest session')}
+			</button>
+		{/if}
+	</div>
+	{#if guestSessionFailed}
+		<p role="alert" class="mb-8 text-sm text-red-700">{t('Could not end the guest session. Please try again.')}</p>
+	{/if}
 
 	<div class="mb-12 flex flex-wrap items-start justify-between gap-6">
 		<div>
@@ -38,6 +97,39 @@
 		</div>
 		<OrderStatusBadge {order} />
 	</div>
+
+	{#if transferable}
+		<section class="mb-12 border-2 border-gray-200 p-6 md:p-10" aria-labelledby="transfer-heading">
+			<h2 id="transfer-heading" class="mb-3 text-xs uppercase tracking-[0.2em] text-gray-700">{t('Transfer this order')}</h2>
+			<p class="mb-5 text-sm leading-relaxed text-gray-600">
+				{t('Request a secure transfer link by email to move this order to another account.')}
+			</p>
+			<button
+				type="button"
+				onclick={sendTransferRequest}
+				disabled={transferPending}
+				class="border-2 border-gray-900 px-6 py-3 text-xs uppercase tracking-[0.15em] transition-colors hover:bg-gray-900 hover:text-white disabled:opacity-50"
+			>
+				{transferPending ? t('Sending…') : t('Request transfer link')}
+			</button>
+			{#if transferSent}
+				<p role="status" class="mt-4 text-sm text-green-800">{t('Transfer link sent. Check your email.')}</p>
+			{:else if transferFailed}
+				<p role="alert" class="mt-4 text-sm text-red-700">{t('Could not request an order transfer. Please try again.')}</p>
+			{/if}
+		</section>
+	{/if}
+
+	{#if allowReturn && (order.phase === 'shipped' || order.phase === 'delivered')}
+		<p class="mb-12">
+			<a
+				href={l(`/account/orders/${order.id}/return${backHref === '/order-track' ? '?back=%2Forder-track' : ''}`)}
+				class="inline-block border-2 border-gray-900 px-6 py-3 text-xs uppercase tracking-[0.15em] transition-colors hover:bg-gray-900 hover:text-white"
+			>
+				{t('Request a return')}
+			</a>
+		</p>
+	{/if}
 
 	<!-- Progress -->
 	<section class="mb-12 border-2 border-gray-200 p-6 md:p-10" aria-labelledby="progress-heading">

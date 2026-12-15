@@ -7,7 +7,23 @@ import type { MedusaCtx } from './orders.server';
 export function storeFetch<T>(
 	ctx: MedusaCtx,
 	path: string,
-	init: { method?: 'GET' | 'POST' | 'DELETE'; query?: Record<string, unknown>; body?: Record<string, unknown> } = {}
+	init: {
+		method?: 'GET' | 'POST' | 'DELETE';
+		query?: Record<string, unknown>;
+		body?: Record<string, unknown>;
+		headers?: Record<string, string>;
+		omitAuthorization?: boolean;
+	} = {}
 ): Promise<T> {
-	return ctx.client.client.fetch<T>(path, { ...init, headers: ctx.headers() } as never);
+	const { omitAuthorization = false, ...fetchInit } = init;
+	const contextHeaders = { ...ctx.headers() };
+	if (omitAuthorization) {
+		for (const name of Object.keys(contextHeaders)) {
+			if (name.toLowerCase() === 'authorization') delete contextHeaders[name];
+		}
+	}
+	return ctx.client.client.fetch<T>(path, {
+		...fetchInit,
+		headers: { ...contextHeaders, ...fetchInit.headers }
+	} as never);
 }

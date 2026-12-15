@@ -25,7 +25,7 @@
 
 <div class="min-h-screen bg-white pt-16 md:pt-24">
 	{#if order}
-		<OrderDetail {order} />
+		<OrderDetail {order} transferable allowReturn />
 	{:else}
 		<div class="mx-auto max-w-xl px-8 pb-32 text-center">
 			{#if result.error}

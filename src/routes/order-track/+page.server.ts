@@ -2,6 +2,8 @@ import { redirect } from '@sveltejs/kit'
 import type { PageServerLoad } from './$types'
 import { localizePath } from '#lib/i18n/index.js'
 import { toOrderView, type RawOrder } from '#lib/medusa/order-tracking.js'
+import { getGuestAccessHeaders, getGuestAccessSession } from '#lib/medusa/guest-access.server.js'
+import { storeFetch } from '#lib/medusa/store-fetch.server.js'
 
 const FIELDS = '+email,+payment_status,+fulfillment_status,+item_subtotal,+shipping_total,+discount_total,+tax_total,*items,*shipping_address,*shipping_methods,*fulfillments'
 
@@ -14,12 +16,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 		if ((error as { status?: number }).status !== 401) throw error
 	}
 
-	if (!locals.guestOrderId) return { order: null }
 	try {
-		const { order } = await locals.medusa.client.store.order.retrieve(locals.guestOrderId, { fields: FIELDS }, locals.medusa.headers())
-		return { order: toOrderView(order as unknown as RawOrder) }
+		const guest = await getGuestAccessSession()
+		if (!guest) return { order: null }
+		const { order } = await storeFetch<{ order: RawOrder }>(
+			locals.medusa,
+			`/store/orders/${encodeURIComponent(guest.orderId)}`,
+			{
+				query: { fields: FIELDS },
+				headers: getGuestAccessHeaders(),
+				omitAuthorization: true
+			}
+		)
+		return { order: toOrderView(order) }
 	} catch {
-		// A restarted storefront loses its process-local session, while a deleted/invalid order must not render.
+		// A deleted or invalid order must not be shown.
 		return { order: null }
 	}
 }

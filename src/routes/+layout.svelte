@@ -278,6 +278,15 @@
 									{t('All Swimwear')}
 								</a>
 							</li>
+							<li>
+								<a
+									href={l('/offers')}
+									class="text-lg hover:opacity-70 transition-opacity"
+									onclick={() => (menuOpen = false)}
+								>
+									{t('Offers')}
+								</a>
+							</li>
 							{#each shopCategories as cat (cat.id)}
 								<li>
 									<a
@@ -362,7 +371,7 @@
 						<ul class="space-y-4">
 							<li>
 								<a
-									href={l('/account')}
+									href={l('/wishlist')}
 									class="text-lg hover:opacity-70 transition-opacity"
 									onclick={() => (menuOpen = false)}
 								>
@@ -385,6 +394,15 @@
 									onclick={() => (menuOpen = false)}
 								>
 									{t('Saved for Later')}
+								</a>
+							</li>
+							<li>
+								<a
+									href={l('/personal-data')}
+									class="text-lg hover:opacity-70 transition-opacity"
+									onclick={() => (menuOpen = false)}
+								>
+									{t('Personal data')}
 								</a>
 							</li>
 							<li>
@@ -428,6 +446,7 @@
 					<h3 class="text-xs tracking-[0.2em] uppercase mb-6 text-gray-900">{t('Shop')}</h3>
 					<ul class="space-y-3 text-sm text-gray-600">
 						<li><a href={l('/shop')} class="hover:text-gray-900 transition-colors">{t('All Swimwear')}</a></li>
+						<li><a href={l('/offers')} class="hover:text-gray-900 transition-colors">{t('Offers')}</a></li>
 						{#each shopCategories as cat (cat.id)}
 							<li>
 								<a href={l(`/category/${cat.handle}`)} class="hover:text-gray-900 transition-colors">

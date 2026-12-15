@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { StoreCustomerAddress } from '@medusajs/types';
 	import { t, l } from '#lib/i18n/index.js';
 	// Account: the Wild Coral account pages, on the customer's real Medusa data.
 	//
@@ -21,6 +22,8 @@
 	import { photos } from '#lib/site.js';
 	import { dev } from '$app/env';
 	import OrderCard from '#lib/components/account/OrderCard.svelte';
+	import AccountAddressForm from '#lib/components/account/AccountAddressForm.svelte';
+	import { requestOrderTransfer } from '#lib/medusa/transfers.remote.js';
 
 	// Wireframe styling for the registry's form parts.
 	const labelClass = 'text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700';
@@ -32,6 +35,13 @@
 	type Mode = 'login' | 'register' | 'forgot';
 	let mode = $state<Mode>('login');
 	let forgotSent = $state(false);
+	let verificationEmail = $state('');
+	let addressEditorOpen = $state(false);
+	let addressToEdit = $state<StoreCustomerAddress | null>(null);
+	let transferOrderId = $state('');
+	let transferPending = $state(false);
+	let transferSent = $state(false);
+	let transferError = $state('');
 
 	// The wishlist plugin stores product ids; the products themselves are read from the catalog.
 	async function loadSavedProducts() {
@@ -54,7 +64,7 @@
 			if (!customer) return { customer: null, orders: null, addresses: null, saved: null };
 			const [orders, addresses, saved] = await Promise.all([
 				safe(() => getMyOrders()),
-				safe(() => getAddresses()),
+				safe<StoreCustomerAddress[]>(() => getAddresses()),
 				safe(loadSavedProducts)
 			]);
 			return { customer, orders, addresses, saved };
@@ -74,17 +84,6 @@
 	const displayName = $derived(
 		[customer?.first_name, customer?.last_name].filter(Boolean).join(' ') || customer?.email?.split('@')[0] || ''
 	);
-
-	// Sign-up: Medusa's register call takes only an email and password, so the name typed here is
-	// saved to the new customer right after the account is created (see `onregistered`). These two
-	// inputs have no `name`, so they are not sent along with the form itself.
-	let signUpFirst = $state('');
-	let signUpLast = $state('');
-	async function saveNameAfterSignUp() {
-		const first_name = signUpFirst.trim();
-		const last_name = signUpLast.trim();
-		if (first_name || last_name) await updateCustomer({ first_name, last_name });
-	}
 
 	// Profile editing
 	let editing = $state(false);
@@ -124,6 +123,29 @@
 			await getAddresses().refresh();
 		} catch {
 			/* leave the list as is */
+		}
+	}
+
+	async function refreshAddresses() {
+		await getAddresses().refresh();
+		addressEditorOpen = false;
+		addressToEdit = null;
+	}
+
+	async function transferOrder(event: SubmitEvent) {
+		event.preventDefault();
+		if (transferPending || !transferOrderId.trim()) return;
+		transferPending = true;
+		transferSent = false;
+		transferError = '';
+		try {
+			await requestOrderTransfer(transferOrderId.trim());
+			transferSent = true;
+			transferOrderId = '';
+		} catch {
+			transferError = t('Could not request an order transfer. Please check the order ID and try again.');
+		} finally {
+			transferPending = false;
 		}
 	}
 
@@ -169,8 +191,16 @@
 					{#if mode === 'login'}
 						<h1 class="text-4xl font-serif mb-2">{t('Welcome Back')}</h1>
 						<p class="text-sm text-gray-600 mb-12">{t('Sign in to your account')}</p>
+						{#if verificationEmail}
+							<p role="status" class="mb-6 border border-gray-300 p-4 text-sm leading-relaxed">
+								{t('We sent a verification link to {email}. Verify your email before signing in. If needed, submit the sign-in form again to request another link.', { email: verificationEmail })}
+							</p>
+						{/if}
 
-						<Auth.LoginForm class="space-y-6">
+						<Auth.LoginForm
+							class="space-y-6"
+							onverificationrequired={(email) => (verificationEmail = email ?? '')}
+						>
 							<Auth.Field name="email">
 								<Auth.Label class={labelClass}>{t('Email Address')}</Auth.Label>
 								<Auth.Input type="email" autocomplete="email" class={inputClass} />
@@ -207,17 +237,29 @@
 						<h1 class="text-4xl font-serif mb-2">{t('Join the Muse List')}</h1>
 						<p class="text-sm text-gray-600 mb-12">{t('Create your account')}</p>
 
-						<Auth.RegisterForm class="space-y-6" onregistered={saveNameAfterSignUp}>
+						{#if verificationEmail}
+							<p role="status" class="mb-6 border border-gray-300 p-4 text-sm leading-relaxed">
+								{t('We sent a verification link to {email}. Verify your email before signing in. If needed, submit the sign-in form again to request another link.', { email: verificationEmail })}
+							</p>
+						{/if}
+						<Auth.RegisterForm
+							class="space-y-6"
+							onverificationrequired={(email) => (verificationEmail = email ?? '')}
+						>
 							<div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
-								<div>
-									<label for="signup-first" class={labelClass}>{t('First Name')}</label>
-									<input id="signup-first" class={inputClass} bind:value={signUpFirst} autocomplete="given-name" />
-								</div>
-								<div>
-									<label for="signup-last" class={labelClass}>{t('Last Name')}</label>
-									<input id="signup-last" class={inputClass} bind:value={signUpLast} autocomplete="family-name" />
-								</div>
+								<Auth.Field name="first_name">
+									<Auth.Label class={labelClass}>{t('First Name')}</Auth.Label>
+									<Auth.Input autocomplete="given-name" class={inputClass} />
+								</Auth.Field>
+								<Auth.Field name="last_name">
+									<Auth.Label class={labelClass}>{t('Last Name')}</Auth.Label>
+									<Auth.Input autocomplete="family-name" class={inputClass} />
+								</Auth.Field>
 							</div>
+							<Auth.Field name="phone">
+								<Auth.Label class={labelClass}>{t('Phone')}</Auth.Label>
+								<Auth.Input type="tel" autocomplete="tel" class={inputClass} />
+							</Auth.Field>
 							<Auth.Field name="email">
 								<Auth.Label class={labelClass}>{t('Email Address')}</Auth.Label>
 								<Auth.Input type="email" autocomplete="email" class={inputClass} />
@@ -335,6 +377,35 @@
 						{/each}
 					</div>
 				{/if}
+
+				<section class="mt-10 border-2 border-gray-200 p-6 md:p-8">
+					<h3 class="font-serif text-2xl">{t('Bring an order to this account')}</h3>
+					<p class="mt-2 max-w-2xl text-sm leading-relaxed text-gray-600">
+						{t('Enter an order ID to request a secure transfer link and add that order to your account.')}
+					</p>
+					<form onsubmit={transferOrder} class="mt-5 flex flex-wrap gap-3">
+						<label for="transfer-order-id" class="sr-only">{t('Order ID')}</label>
+						<input
+							id="transfer-order-id"
+							bind:value={transferOrderId}
+							autocomplete="off"
+							placeholder={t('Order ID')}
+							class="min-w-0 flex-1 border-2 border-gray-300 px-4 py-3 text-sm"
+						/>
+						<button
+							type="submit"
+							disabled={transferPending || !transferOrderId.trim()}
+							class="bg-gray-900 px-6 py-3 text-xs uppercase tracking-[0.15em] text-white disabled:opacity-50"
+						>
+							{transferPending ? t('Sending…') : t('Request transfer link')}
+						</button>
+					</form>
+					{#if transferSent}
+						<p role="status" class="mt-4 text-sm text-green-800">{t('Transfer link sent. Check your email.')}</p>
+					{:else if transferError}
+						<p role="alert" class="mt-4 text-sm text-red-700">{transferError}</p>
+					{/if}
+				</section>
 			</div>
 
 			<div id="wishlist" class="mb-24 scroll-mt-32">
@@ -431,7 +502,28 @@
 					</div>
 
 					<div class="border-2 border-gray-200 p-6">
-						<h3 class="text-sm font-medium mb-1">{t('Shipping Addresses')}</h3>
+						<div class="flex items-center justify-between gap-4">
+							<h3 class="text-sm font-medium">{t('Shipping Addresses')}</h3>
+							<button
+								onclick={() => {
+									addressToEdit = null;
+									addressEditorOpen = true;
+								}}
+								class="text-sm underline hover:opacity-70 transition-opacity"
+							>
+								{t('Add address')}
+							</button>
+						</div>
+						{#if addressEditorOpen}
+							<AccountAddressForm
+								address={addressToEdit}
+								onSaved={refreshAddresses}
+								onCancel={() => {
+									addressEditorOpen = false;
+									addressToEdit = null;
+								}}
+							/>
+						{/if}
 						{#if addresses.length === 0}
 							<p class="text-sm text-gray-600">{t('No saved addresses yet.')}</p>
 						{:else}
@@ -446,12 +538,23 @@
 												{address.country_code?.toUpperCase()}
 											</p>
 										</div>
-										<button
-											onclick={() => removeAddress(address.id)}
-											class="text-xs underline text-gray-500 hover:text-gray-900 transition-colors"
-										>
-											{t('Remove')}
-										</button>
+										<div class="flex shrink-0 gap-4">
+											<button
+												onclick={() => {
+													addressToEdit = address;
+													addressEditorOpen = true;
+												}}
+												class="text-xs underline text-gray-500 hover:text-gray-900 transition-colors"
+											>
+												{t('Edit')}
+											</button>
+											<button
+												onclick={() => removeAddress(address.id)}
+												class="text-xs underline text-gray-500 hover:text-gray-900 transition-colors"
+											>
+												{t('Remove')}
+											</button>
+										</div>
 									</li>
 								{/each}
 							</ul>

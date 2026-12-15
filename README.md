@@ -24,7 +24,13 @@ primary), so they match the rest of the site.
 | `/checkout`          | Region-driven checkout (Stripe or Braintree) inside the Wild Coral page chrome                  |
 | `/checkout/return`   | Stripe redirect target; completes the order                                                     |
 | `/success`           | Order confirmation, shown after checkout with the order that was just placed                    |
-| `/account`           | Sign in / register, order history, profile, saved addresses                                     |
+| `/account`           | Sign in / register, order history, profile, saved addresses, and order returns/transfers       |
+| `/verify-account`    | Confirms the email-verification link sent during registration                                  |
+| `/reset-password`    | Sets a new password from the email reset link                                                    |
+| `/order-track`       | Guest order tracking with backend-verified email code                                           |
+| `/wishlist`          | Dedicated saved-products page for signed-in customers                                           |
+| `/offers`            | Products with an active Medusa sale price                                                       |
+| `/personal-data`     | Customer or verified-guest data export and deletion requests                                     |
 | `/journal`, `/customer-care`, `/components`, `/system` | Editorial and design-system pages from the wireframe (static content)         |
 | `/category/[slug]`, `/collection/[slug]` | The starter's registry listings (unchanged)                                 |
 
@@ -35,6 +41,11 @@ options titled `Color` and `Size` (swatch colors are looked up by name in `src/l
 EUR prices, images, and stock at a location linked to the sales channel; the region needs Stripe (or
 Braintree) enabled for `/checkout` to appear. Checkout shows a "payment is being set up" message
 until then.
+
+The returns, guest order access, wishlist, and personal-data pages use the same backend extensions as
+Zedita: `/store/customer-returns`, `/store/guest-access`, the Medusa wishlist plugin, and customer/guest
+data-request routes. Those backend routes and the configured email delivery must be enabled for the
+corresponding storefront actions to work.
 
 **Product videos** — Medusa's admin uploads images only, so videos are attached in the product's
 *Metadata* (Products → product → Metadata): a `video` key holding an MP4/WebM URL, `video_2`,
@@ -75,7 +86,6 @@ Adding a new variable means adding it to `src/env.ts` as well as your `.env`.
 | `JOURNAL_CACHE_TTL_SECONDS`   | no       | Public journal cache lifetime; empty, `null`, or `0` disables it |
 | `PRODUCT_CACHE_TTL_SECONDS`   | no       | Public catalog cache lifetime; empty, `null`, or `0` disables it |
 | `CACHE_PURGE_TOKEN`           | no       | Bearer token for the cache-purge webhook endpoints        |
-| `GUEST_ORDER_TRACKING_OTP_TTL_SECONDS` | no | Guest code and verified-session lifetime; defaults to `600` |
 | `MEDUSA_DEFAULT_REGION_ID`    | no       | Pin a region instead of resolving one per visitor        |
 | `MEDUSA_DEFAULT_COUNTRY_CODE` | no       | Used to pick the default region                          |
 | `STRIPE_KEY`                  | no       | `pk_...`; `/checkout` shows a placeholder without it     |

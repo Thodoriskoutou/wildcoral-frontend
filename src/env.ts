@@ -38,15 +38,6 @@ export const variables = defineEnvVars({
 	/** Stripe publishable key (pk_...). Leave unset until you wire up payments. */
 	STRIPE_KEY: { public: true, schema: v.optional(v.string(), '') },
 
-	/** Guest order tracking code and verified-session lifetime, in seconds. */
-	GUEST_ORDER_TRACKING_OTP_TTL_SECONDS: {
-		schema: (value: string | undefined) => {
-			const normalized = value?.trim() || '600'
-			if (!/^[1-9]\d*$/.test(normalized)) throw new Error('GUEST_ORDER_TRACKING_OTP_TTL_SECONDS must be a positive integer number of seconds')
-			return Number(normalized)
-		}
-	},
-
 	/** Shown in <title>, Open Graph tags, and JSON-LD. */
 	SITE_NAME: { public: true, schema: v.optional(v.string(), 'My Store') },
 	SITE_URL: { public: true, schema: v.optional(v.string(), 'http://localhost:5173') }

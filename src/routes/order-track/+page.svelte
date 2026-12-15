@@ -59,7 +59,11 @@
 			failure = result ? VERIFY_FAILURES[result.code] : VERIFY_FAILURES.network
 			return
 		}
-		await goto(page.url.pathname, { invalidateAll: true })
+		const next = page.url.searchParams.get('next')
+		const safeNext = next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+			? next
+			: page.url.pathname
+		await goto(safeNext, { invalidateAll: true })
 	})
 </script>
 
@@ -67,7 +71,7 @@
 
 <div class="min-h-screen bg-white pt-16 md:pt-24">
 	{#if data.order}
-		<OrderDetail order={data.order} backHref="/order-track" />
+		<OrderDetail order={data.order} backHref="/order-track" allowReturn guestSession />
 	{:else}
 		<div class="mx-auto max-w-xl px-8 py-20 md:py-28">
 			<h1 class="mb-4 text-center font-serif text-4xl">{t('Track Order')}</h1>

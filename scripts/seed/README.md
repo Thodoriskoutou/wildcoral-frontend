@@ -438,18 +438,16 @@ and rate-limit them by IP and recipient:
 | Route | Request body | Required backend behavior |
 | --- | --- | --- |
 | `POST /store/contact` | `name`, `email`, `topic`, `order`, `message` | Send the `contact-message` notification to the configured support recipient. Set the visitor email as `reply_to`. |
-| `POST /store/guest-order-tracking/lookup` | `email`, `order_number` | Find orders server-side using normalized email and Medusa's displayed order number. Return `{ order_id }` only on a match; return `email_has_no_orders` when the email has none and `order_not_owned` when the number is not one of its orders. |
-| `POST /store/guest-order-tracking/send-code` | `email`, `order_number`, `code` | Repeat the ownership check, then send the `guest-order-tracking-code` notification. Do not create or validate OTP state in Medusa. |
+| `POST /store/guest-access/otp` | `email`, `order_number` | Send a one-time verification code for an order without exposing its existence. |
+| `POST /store/guest-access/verify` | `email`, `order_number`, `code` | Verify the code and return `session_token`, `order_id`, and `expires_at`. |
+| `GET /store/guest-access/session` | `x-guest-session` header | Return the verified guest email and order. |
+| `DELETE /store/guest-access/session` | `x-guest-session` header | Revoke the verified guest session. |
 
-The `contact-message` template receives the contact fields and should use `email` as reply-to. The
-`guest-order-tracking-code` template receives `code`, `order_number`, and an expiry of ten minutes (or the value of
-`GUEST_ORDER_TRACKING_OTP_TTL_SECONDS`). Configure the sender and support recipient in the backend SMTP provider.
+Configure the backend's guest-access notification sender and support recipient in its SMTP provider.
 
-The storefront creates a six-digit code, stores only its hash, permits five attempts and up to three sends per
-email/IP window, and asks Medusa only to deliver it. Its challenges and verified guest sessions are process-local:
-they expire after `GUEST_ORDER_TRACKING_OTP_TTL_SECONDS` (default `600`), are lost after a restart, and require a
-single storefront replica. A verified guest session is represented by an opaque HttpOnly cookie; no order id is put
-in the cookie.
+Guest verification, code expiry, and attempt limits are owned by the backend. The storefront keeps the returned
+opaque session token in an HttpOnly cookie and uses it for guest order tracking, returns, and personal-data requests.
+The backend session is checked when guest order data is requested, so it remains valid across storefront restarts and replicas.
 
 The contact form retains a honeypot and a small storefront rate limit, but the backend limits are mandatory because
 the Store API routes are public. If Medusa cannot deliver a message, the visitor keeps their form data and sees an

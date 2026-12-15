@@ -15,6 +15,7 @@ export interface CreateAuthFormOptions<Input extends RemoteFormInput | void> {
 	onsuccess?: () => void
 	onswitch?: (mode: string) => void
 	onerror?: (result: AuthResult) => void
+	onverificationrequired?: (email?: string) => void
 }
 
 /**
@@ -64,6 +65,8 @@ export function createAuthForm<Input extends RemoteFormInput | void>(options: ()
 		if (r?.ok) {
 			await o.onOk?.()
 			o.onsuccess?.()
+		} else if (r?.code === 'verification_required' && o.onverificationrequired) {
+			o.onverificationrequired?.(r.email)
 		} else if (r) {
 			error = resolveMessage(o.messages, r.code)
 			o.onerror?.(r)

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte'
-	import { login } from 'sveltekit-medusa-sdk/auth'
+	import { loginCustomer } from '#lib/medusa/customer-auth.remote.js'
 	import { getCustomer } from 'sveltekit-medusa-sdk/customer'
 	import { cn } from '#lib/utils.js'
 	import { createAuthForm } from './create-auth-form.svelte.js'
@@ -12,6 +12,7 @@
 		onsuccess,
 		onswitch,
 		onerror,
+		onverificationrequired,
 		class: className = '',
 		children
 	}: {
@@ -19,17 +20,19 @@
 		onsuccess?: () => void
 		onswitch?: (mode: string) => void
 		onerror?: (result: AuthResult) => void
+		onverificationrequired?: (email?: string) => void
 		class?: string
 		children: Snippet
 	} = $props()
 
 	const auth = createAuthForm(() => ({
-		form: login,
+		form: loginCustomer,
 		messages,
 		onOk: () => getCustomer().refresh(),
 		onsuccess,
 		onswitch,
-		onerror
+		onerror,
+		onverificationrequired
 	}))
 </script>
 

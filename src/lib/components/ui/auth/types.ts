@@ -1,7 +1,7 @@
 import type { RemoteForm, RemoteFormField } from '$app/server';
 
 // Mirrors the SDK's AuthResult (auth.remote.ts). Codes vary by form.
-export type AuthResult = { ok: boolean; code?: string }
+export type AuthResult = { ok: boolean; code?: string; email?: string }
 
 export type AuthMessages = Record<string, string>;
 export type AuthForm = RemoteForm<any, AuthResult>;
