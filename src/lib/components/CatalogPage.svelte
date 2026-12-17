@@ -2,6 +2,7 @@
 	import { t, l, localized } from '#lib/i18n/index.js';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
 	import Ruler from '@lucide/svelte/icons/ruler';
 	import Truck from '@lucide/svelte/icons/truck';
@@ -70,6 +71,7 @@
 
 	// Every filter lives in the URL (see filters.ts), so a filtered view can be shared and the back button works.
 	const filters = $derived<Filters>({ category: selectedCategory, ...parseFilters(page.url.searchParams) });
+	const selectedSort = $derived(SORTS.find((sort) => sort.key === filters.sort) ?? SORTS[0]);
 	const options = $derived(filterOptions(products));
 	const filteredProducts = $derived(applyFilters(products, filters));
 	const filterCount = $derived(activeFilterCount(filters));
@@ -103,6 +105,10 @@
 	]);
 
 	let showFilters = $state(false);
+	let sortOpen = $state(false);
+	let sortControl = $state<HTMLDivElement>();
+	let sortTrigger = $state<HTMLButtonElement>();
+	let sortMenu = $state<HTMLDivElement>();
 	// While the price slider is being dragged; the URL only changes when it is let go.
 	let priceDraft = $state<number | null>(null);
 	// Swatches on a card: hover previews a color, a click keeps it. With a color filter on, cards start on that color.
@@ -112,6 +118,62 @@
 	function getActiveColorIndex(product: CatalogProduct) {
 		return hoveredProductColors[product.id] ?? chosenColors[product.id] ?? cardColorIndex(product, filters);
 	}
+
+	function selectSort(sort: SortKey) {
+		setFilters({ sort });
+		sortOpen = false;
+		sortTrigger?.focus();
+	}
+
+	function handleSortMenuKeydown(event: KeyboardEvent) {
+		if (event.key === 'Escape') {
+			event.preventDefault();
+			sortOpen = false;
+			sortTrigger?.focus();
+			return;
+		}
+
+		const sortOptions = Array.from(sortMenu?.querySelectorAll<HTMLButtonElement>('[data-sort-option]') ?? []);
+		if (!sortOptions.length) return;
+
+		const activeIndex = sortOptions.indexOf(document.activeElement as HTMLButtonElement);
+		const selectedIndex = SORTS.findIndex((sort) => sort.key === filters.sort);
+		const currentIndex = activeIndex >= 0 ? activeIndex : selectedIndex;
+		let nextIndex: number | null = null;
+
+		if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % sortOptions.length;
+		if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + sortOptions.length) % sortOptions.length;
+		if (event.key === 'Home') nextIndex = 0;
+		if (event.key === 'End') nextIndex = sortOptions.length - 1;
+
+		if (nextIndex !== null) {
+			event.preventDefault();
+			sortOptions[nextIndex]?.focus();
+		}
+	}
+
+	function handleSortFocusOut(event: FocusEvent) {
+		if (!(event.relatedTarget instanceof Node) || !sortControl?.contains(event.relatedTarget)) {
+			sortOpen = false;
+		}
+	}
+
+	$effect(() => {
+		if (!sortOpen) return;
+
+		const closeOnOutsidePointer = (event: PointerEvent) => {
+			if (event.target instanceof Node && !sortControl?.contains(event.target)) sortOpen = false;
+		};
+		document.addEventListener('pointerdown', closeOnOutsidePointer);
+		const frame = requestAnimationFrame(() => {
+			sortMenu?.querySelector<HTMLButtonElement>('[aria-selected="true"]')?.focus();
+		});
+
+		return () => {
+			document.removeEventListener('pointerdown', closeOnOutsidePointer);
+			cancelAnimationFrame(frame);
+		};
+	});
 
 	// The product page opens on the color that was showing on the card.
 	function productHref(product: CatalogProduct, colorIndex: number) {
@@ -168,18 +230,54 @@
 					{filteredProducts.length === 1 ? t('Style') : t('Styles')}
 				</p>
 
-				<label class="flex min-w-0 items-center gap-2 text-sm tracking-wider uppercase">
-					<span class="hidden md:inline">{t('Sort')}</span>
-					<select
-						value={filters.sort}
-						onchange={(e) => setFilters({ sort: e.currentTarget.value as SortKey })}
-						class="w-28 cursor-pointer truncate border-0 bg-transparent py-1 pl-0 pr-6 text-xs tracking-normal uppercase hover:opacity-70 focus:outline-none focus:ring-0 md:w-auto md:pr-8 md:text-sm md:tracking-wider"
+				<div
+					bind:this={sortControl}
+					onfocusout={handleSortFocusOut}
+					class="relative flex min-w-0 items-center justify-self-end gap-3"
+				>
+					<span id="catalog-sort-label" class="hidden text-xs tracking-wider uppercase sm:inline md:text-sm">{t('Sort')}</span>
+					<button
+						bind:this={sortTrigger}
+						type="button"
+						aria-labelledby="catalog-sort-label catalog-sort-value"
+						aria-haspopup="listbox"
+						aria-expanded={sortOpen}
+						aria-controls="catalog-sort-options"
+						onclick={() => (sortOpen = !sortOpen)}
+						class="flex min-w-32 items-center justify-between gap-3 rounded-full border border-stone-300 bg-white py-1 pl-4 pr-3 text-xs font-medium text-gray-800 transition-colors hover:border-gray-900 hover:bg-gray-900 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 md:text-sm"
 					>
-						{#each SORTS as option (option.key)}
-							<option value={option.key}>{t(option.label)}</option>
-						{/each}
-					</select>
-				</label>
+						<span id="catalog-sort-value">{t(selectedSort.label)}</span>
+						<ChevronDown class="h-3.5 w-3.5 shrink-0 transition-transform {sortOpen ? 'rotate-180' : ''}" aria-hidden="true" />
+					</button>
+					{#if sortOpen}
+						<div
+							bind:this={sortMenu}
+							id="catalog-sort-options"
+							role="listbox"
+							aria-labelledby="catalog-sort-label"
+							tabindex="-1"
+							onkeydown={handleSortMenuKeydown}
+							class="absolute right-0 top-full z-50 mt-2 w-52 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl shadow-black/10"
+						>
+							{#each SORTS as option (option.key)}
+								{@const selected = filters.sort === option.key}
+								<button
+									type="button"
+									role="option"
+									aria-selected={selected}
+									data-sort-option
+									onclick={() => selectSort(option.key)}
+									class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900 {selected
+										? 'bg-stone-100 font-medium text-gray-950'
+										: 'text-gray-700 hover:bg-gray-900 hover:text-white'}"
+								>
+									<span>{t(option.label)}</span>
+									{#if selected}<Check class="h-4 w-4" aria-hidden="true" />{/if}
+								</button>
+							{/each}
+						</div>
+					{/if}
+				</div>
 			</div>
 
 			{#if chips.length}

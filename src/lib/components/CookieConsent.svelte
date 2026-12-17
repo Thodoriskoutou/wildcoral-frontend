@@ -4,7 +4,6 @@
 	import X from '@lucide/svelte/icons/x';
 	import { site } from '#lib/site.js';
 
-	// Only link the policy pages that exist (set their URLs in src/lib/site.ts).
 	const legalLinks = [
 		[t('Privacy Policy'), site.legal.privacy],
 		[t('Cookie Policy'), site.legal.cookies],
@@ -22,10 +21,14 @@
 		}
 	});
 
-	function handleAcceptAll() {
-		localStorage.setItem('cookie-consent', 'all');
-		isVisible = false;
-	}
+	$effect(() => {
+		const openSettings = () => {
+			showDetails = true;
+			isVisible = true;
+		};
+		window.addEventListener('wildcoral:cookie-settings', openSettings);
+		return () => window.removeEventListener('wildcoral:cookie-settings', openSettings);
+	});
 
 	function handleAcceptEssential() {
 		localStorage.setItem('cookie-consent', 'essential');
@@ -64,7 +67,7 @@
 					{#if !showDetails}
 						<div>
 							<p class="text-sm text-gray-600 mb-6 leading-relaxed">
-								{t('We use cookies to enhance your browsing experience, analyze site traffic, and personalize content. By clicking "Accept All", you consent to our use of cookies.')}
+								{t('This storefront uses cookies and browser storage for features such as your language, cart and account or guest session. The Cookie Policy lists the storage currently in use.')}
 								<button
 									onclick={() => (showDetails = true)}
 									class="underline hover:opacity-70 transition-opacity"
@@ -75,28 +78,17 @@
 
 							<div class="flex flex-col md:flex-row gap-3">
 								<button
-									onclick={handleAcceptAll}
-									class="flex-1 bg-gray-900 text-white py-3 px-6 text-sm tracking-[0.2em] uppercase hover:bg-gray-800 transition-all"
-								>
-									{t('Accept All')}
-								</button>
-								<button
 									onclick={handleAcceptEssential}
-									class="flex-1 border-2 border-gray-900 text-gray-900 py-3 px-6 text-sm tracking-[0.2em] uppercase hover:bg-gray-900 hover:text-white transition-all"
+									class="flex-1 bg-gray-900 text-white py-3 px-6 text-sm tracking-[0.2em] uppercase hover:bg-gray-800 transition-all"
 								>
 									{t('Essential Only')}
 								</button>
-								<button
-									onclick={() => (showDetails = true)}
-									class="text-sm underline hover:opacity-70 transition-opacity md:ml-4"
-								>
-									{t('Customize')}
-								</button>
+								<a href={l('/cookies')} class="flex items-center justify-center px-4 text-sm underline hover:opacity-70">{t('Cookie Policy')}</a>
 							</div>
 						</div>
 					{:else}
 						<div>
-							<p class="text-sm text-gray-600 mb-6">{t('Choose which cookies you\'d like to enable:')}</p>
+							<p class="text-sm text-gray-600 mb-6">{t('The store does not currently offer optional analytics or advertising controls because no optional categories are configured. The Cookie Policy lists the browser storage currently used.')}</p>
 
 							<div class="space-y-4 mb-6">
 								<label
@@ -106,39 +98,24 @@
 									<div class="flex-1">
 										<p class="text-sm font-medium mb-1">{t('Essential Cookies (Required)')}</p>
 										<p class="text-xs text-gray-500">
-											{t('Necessary for the website to function properly. Cannot be disabled.')}
+											{t('Used for core storefront features such as language, cart and account sessions.')}
 										</p>
 									</div>
 								</label>
 
-								<label
-									class="flex items-start gap-3 p-4 border border-gray-200 cursor-pointer hover:border-gray-900 transition-colors"
-								>
-									<input type="checkbox" checked class="mt-0.5 w-4 h-4 accent-gray-900" />
+								<div class="flex items-start gap-3 border border-gray-200 p-4">
 									<div class="flex-1">
-										<p class="text-sm font-medium mb-1">{t('Analytics Cookies')}</p>
+										<p class="text-sm font-medium mb-1">{t('Optional cookies')}</p>
 										<p class="text-xs text-gray-500">
-											{t('Help us understand how visitors interact with our website to improve user experience.')}
+											{t('No optional analytics or advertising choices are currently configured in this storefront.')}
 										</p>
 									</div>
-								</label>
-
-								<label
-									class="flex items-start gap-3 p-4 border border-gray-200 cursor-pointer hover:border-gray-900 transition-colors"
-								>
-									<input type="checkbox" checked class="mt-0.5 w-4 h-4 accent-gray-900" />
-									<div class="flex-1">
-										<p class="text-sm font-medium mb-1">{t('Marketing Cookies')}</p>
-										<p class="text-xs text-gray-500">
-											{t('Used to track visitors across websites to display relevant advertisements.')}
-										</p>
-									</div>
-								</label>
+								</div>
 							</div>
 
 							<div class="flex flex-col md:flex-row gap-3">
 								<button
-									onclick={handleAcceptAll}
+									onclick={handleAcceptEssential}
 									class="flex-1 bg-gray-900 text-white py-3 px-6 text-sm tracking-[0.2em] uppercase hover:bg-gray-800 transition-all"
 								>
 									{t('Save Preferences')}

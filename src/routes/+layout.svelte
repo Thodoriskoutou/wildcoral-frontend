@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { t, l, getLocale, localizePath, pathOf, locales, localeNames, localeShort, type Locale } from '#lib/i18n/index.js';
+	import { t, l, localized, getLocale, localizePath, pathOf, locales, localeNames, localeShort, type Locale } from '#lib/i18n/index.js';
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
@@ -19,6 +19,7 @@
 	import CookieConsent from '#lib/components/CookieConsent.svelte';
 	import ShoppingBag from '@lucide/svelte/icons/shopping-bag';
 	import Search from '@lucide/svelte/icons/search';
+	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import Menu from '@lucide/svelte/icons/menu';
 	import X from '@lucide/svelte/icons/x';
 	import User from '@lucide/svelte/icons/user';
@@ -68,6 +69,7 @@
 	let menuOpen = $state(false);
 	let searchOpen = $state(false);
 	let searchQuery = $state('');
+	let searchInput = $state<HTMLInputElement>();
 
 	let isHomePage = $derived(pathOf(page.url.pathname) === '/');
 
@@ -110,7 +112,11 @@
 		if (!searchOpen) menuOpen = false;
 	}
 
-	let headerLight = $derived(isHomePage && !menuOpen && scrollOpacity < 0.5);
+	let headerLight = $derived(isHomePage && !menuOpen && !searchOpen && scrollOpacity < 0.5);
+
+	$effect(() => {
+		if (searchOpen) searchInput?.focus({ preventScroll: true });
+	});
 </script>
 
 <svelte:head><link rel="icon" href={favicon} /></svelte:head>
@@ -139,7 +145,7 @@
 	<ScrollProgressBar />
 
 	<header
-		class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 {menuOpen
+		class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 		{menuOpen || searchOpen
 			? 'bg-white border-b-2 border-gray-900'
 			: scrolled && isHomePage
 				? 'bg-white/80 backdrop-blur-md border-b border-gray-200/50'
@@ -173,9 +179,14 @@
 						: 'text-gray-900'}"
 				>
 					{@render languageSwitch()}
-					<button onclick={toggleSearch} class="hover:opacity-70 transition-opacity">
-						<Search class="w-5 h-5" />
-						<span class="sr-only">{t('Search')}</span>
+					<button
+						onclick={toggleSearch}
+						aria-expanded={searchOpen}
+						aria-controls="site-search-panel"
+						class="hover:opacity-70 transition-opacity"
+					>
+						{#if searchOpen}<X class="w-5 h-5" />{:else}<Search class="w-5 h-5" />{/if}
+						<span class="sr-only">{searchOpen ? t('Close search') : t('Search')}</span>
 					</button>
 					<a href={l('/account')} class="hover:opacity-70 transition-opacity">
 						<User class="w-5 h-5" />
@@ -214,6 +225,16 @@
 					<Logo variant={headerLight ? 'reverse' : 'normal'} width={160} />
 				</a>
 
+				<div class="flex items-center gap-1">
+				<button
+					onclick={toggleSearch}
+					aria-expanded={searchOpen}
+					aria-controls="site-search-panel"
+					class="p-2 hover:opacity-70 transition-all duration-300 {headerLight ? 'text-white' : 'text-gray-900'}"
+				>
+					{#if searchOpen}<X class="w-5 h-5" />{:else}<Search class="w-5 h-5" />{/if}
+					<span class="sr-only">{searchOpen ? t('Close search') : t('Search')}</span>
+				</button>
 				<a
 					href={l('/cart')}
 					class="relative p-2 hover:opacity-70 transition-all duration-300 {headerLight
@@ -230,36 +251,61 @@
 					{/if}
 					<span class="sr-only">{t('Cart')}</span>
 				</a>
+				</div>
 			</div>
 		</div>
 
 		{#if searchOpen}
-			<div class="border-t border-gray-200 bg-white">
-				<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-					<form onsubmit={handleSearch} class="max-w-2xl mx-auto">
-						<div class="flex items-center border-b-2 border-gray-900 pb-2">
+			<div
+				id="site-search-panel"
+				class="absolute left-0 right-0 top-full border-t border-gray-200 bg-white/95 shadow-luxury-lg backdrop-blur-xl animate-fade-in"
+			>
+				<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 md:py-10 lg:px-8">
+					<form role="search" method="get" action={l('/search')} onsubmit={handleSearch} class="mx-auto max-w-4xl">
+						<label for="site-search-input" class="mb-3 block text-[11px] uppercase tracking-[0.3em] text-gray-500">
+							{t('Search')}
+						</label>
+						<div class="flex items-center gap-3 border border-gray-300 bg-gray-50 px-4 py-2 transition-colors focus-within:border-gray-900 focus-within:ring-1 focus-within:ring-gray-900/20 sm:px-6">
+							<Search class="h-5 w-5 shrink-0 text-gray-500" />
 							<input
+								bind:this={searchInput}
+								id="site-search-input"
 								type="text"
+								name="q"
 								bind:value={searchQuery}
 								placeholder={t('Search for swimwear, styles, or stories...')}
-								class="flex-grow bg-transparent text-lg outline-none px-2"
-								autofocus
+								autocomplete="off"
+								class="min-w-0 flex-grow border-0 bg-transparent py-3 text-base caret-gray-900 outline-none selection:bg-gray-900 selection:text-white focus:border-0 focus:outline-none focus:ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-0 placeholder:text-gray-400 sm:text-lg"
 							/>
 							<button
 								type="submit"
-								class="text-sm tracking-[0.2em] uppercase hover:opacity-70 transition-opacity"
+								class="flex shrink-0 items-center gap-2 bg-gray-900 px-4 py-3 text-xs uppercase tracking-[0.16em] text-white transition-colors hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2 active:bg-black sm:px-6"
 							>
 								{t('Search')}
+								<ArrowRight class="h-4 w-4" />
 							</button>
 						</div>
-						<p class="text-xs text-gray-400 mt-4">
+						<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+						<p class="text-xs leading-relaxed text-gray-500">
 							{t('Try searching: "bikini", "one piece", "white", or "resort"')}
 						</p>
+						<button type="button" onclick={toggleSearch} class="text-xs uppercase tracking-[0.16em] text-gray-500 underline underline-offset-4 transition-colors hover:text-gray-900">
+							{t('Close')}
+						</button>
+						</div>
 					</form>
 				</div>
 			</div>
 		{/if}
 	</header>
+	{#if searchOpen}
+		<button
+			type="button"
+			aria-label={t('Close search')}
+			onclick={toggleSearch}
+			class="fixed inset-0 z-40 bg-black/20 backdrop-blur-[2px]"
+		></button>
+	{/if}
 
 	{#if menuOpen}
 		<div class="fixed inset-0 z-40 bg-white pt-16 md:pt-20 overflow-y-auto">
@@ -435,90 +481,85 @@
 		{@render children()}
 	</main>
 
-	<footer class="bg-white border-t border-gray-200 mt-auto">
-		<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-			<div class="flex justify-center mb-12">
-				<Logo variant="normal" width={240} />
-			</div>
-
-			<div class="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
-				<div>
-					<h3 class="text-xs tracking-[0.2em] uppercase mb-6 text-gray-900">{t('Shop')}</h3>
-					<ul class="space-y-3 text-sm text-gray-600">
-						<li><a href={l('/shop')} class="hover:text-gray-900 transition-colors">{t('All Swimwear')}</a></li>
-						<li><a href={l('/offers')} class="hover:text-gray-900 transition-colors">{t('Offers')}</a></li>
-						{#each shopCategories as cat (cat.id)}
-							<li>
-								<a href={l(`/category/${cat.handle}`)} class="hover:text-gray-900 transition-colors">
-									{cat.name}
-								</a>
-							</li>
-						{/each}
-					</ul>
+	<footer class="mt-auto border-t border-gray-200 bg-stone-50">
+		<div class="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 md:gap-12 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:px-8 lg:py-16">
+			<div class="max-w-sm">
+				<a href={l('/')} class="inline-block" aria-label={site.name}>
+					<Logo variant="normal" width={200} />
+				</a>
+				<p class="mt-5 max-w-xs text-sm leading-6 text-gray-600">{localized(site.shopIntro)}</p>
+				<div class="mt-5 space-y-2 text-sm text-gray-600">
+					{#if site.contactEmail}
+						<a href={`mailto:${site.contactEmail}`} class="block transition-colors hover:text-gray-900">{site.contactEmail}</a>
+					{/if}
+					{#if site.phone}
+						<a href={`tel:${site.phone.replace(/\s+/g, '')}`} class="block transition-colors hover:text-gray-900">{site.phone}</a>
+					{/if}
+					{#if localized(site.address)}<p>{localized(site.address)}</p>{/if}
 				</div>
-
-				<div>
-					<h3 class="text-xs tracking-[0.2em] uppercase mb-6 text-gray-900">{t('Journal')}</h3>
-					<ul class="space-y-3 text-sm text-gray-600">
-						<li><a href={l('/journal')} class="hover:text-gray-900 transition-colors">{t('All Stories')}</a></li>
-						{#each latestStories as story (story.id)}
-							<li>
-								<a href={l(`/journal/${story.slug}`)} class="hover:text-gray-900 transition-colors">{story.title}</a>
-							</li>
-						{/each}
-					</ul>
-				</div>
-
-				<div>
-					<h3 class="text-xs tracking-[0.2em] uppercase mb-6 text-gray-900">{t('Support')}</h3>
-					<ul class="space-y-3 text-sm text-gray-600">
-						<li>
-							<a href={l('/customer-care')} class="hover:text-gray-900 transition-colors">{t('Size Guide')}</a>
-						</li>
-						<li>
-							<a href={l('/customer-care')} class="hover:text-gray-900 transition-colors">
-								{t('Shipping & Returns')}
-							</a>
-						</li>
-						<li><a href={l(contactHref)} class="hover:text-gray-900 transition-colors">{t('Contact Us')}</a></li>
-						<li>
-							<a href={l('/account')} class="hover:text-gray-900 transition-colors">{t('My Account')}</a>
-						</li>
-					</ul>
-				</div>
-
-				<div>
-					<h3 class="text-xs tracking-[0.2em] uppercase mb-6 text-gray-900">{t('Follow Us')}</h3>
-					<div class="flex items-center gap-5">
+				<div class="mt-6">
+					<p class="mb-3 text-[11px] uppercase tracking-[0.22em] text-gray-500">{t('Follow Us')}</p>
+					<div class="flex items-center gap-4">
 						{#each socialNetworks as [network, url] (network)}
 							{#if url}
-								<a
-									href={l(url)}
-									target="_blank"
-									rel="noopener noreferrer"
-									aria-label={networkLabel(network)}
-									class="text-gray-700 hover:text-gray-900 hover:opacity-70 transition-all"
-								>
-									<SocialIcon name={network} class="w-6 h-6" />
+								<a href={url} target="_blank" rel="noopener noreferrer" aria-label={networkLabel(network)} class="text-gray-600 transition-colors hover:text-gray-950">
+									<SocialIcon name={network} class="h-5 w-5" />
 								</a>
 							{:else}
-								<span class="text-gray-300" title={networkLabel(network)}>
-									<SocialIcon name={network} class="w-6 h-6" />
+								<span class="text-gray-300" title={networkLabel(network)} aria-hidden="true">
+									<SocialIcon name={network} class="h-5 w-5" />
 								</span>
 							{/if}
 						{/each}
 					</div>
-					{#if site.instagramHandle}
-						<p class="text-xs text-gray-400 mt-3">{site.instagramHandle}</p>
-					{/if}
+					{#if site.instagramHandle}<p class="mt-2 text-xs text-gray-500">{site.instagramHandle}</p>{/if}
 				</div>
 			</div>
 
-			<div
-				class="pt-8 border-t border-gray-200 flex flex-col md:flex-row justify-between items-center text-xs text-gray-500"
-			>
+			<nav aria-label={t('Shop')}>
+				<h2 class="mb-5 text-[11px] uppercase tracking-[0.22em] text-gray-500">{t('Shop')}</h2>
+				<ul class="space-y-3 text-sm text-gray-700">
+					<li><a href={l('/shop')} class="transition-colors hover:text-gray-950">{t('All Swimwear')}</a></li>
+					<li><a href={l('/offers')} class="transition-colors hover:text-gray-950">{t('Offers')}</a></li>
+					{#each shopCategories as cat (cat.id)}
+						<li><a href={l(`/category/${cat.handle}`)} class="transition-colors hover:text-gray-950">{cat.name}</a></li>
+					{/each}
+				</ul>
+			</nav>
+
+			<nav aria-label={t('Customer Care')}>
+				<h2 class="mb-5 text-[11px] uppercase tracking-[0.22em] text-gray-500">{t('Customer Care')}</h2>
+				<ul class="space-y-3 text-sm text-gray-700">
+					<li><a href={l('/customer-care')} class="transition-colors hover:text-gray-950">{t('Size Guide')}</a></li>
+					<li><a href={l('/customer-care/shipping')} class="transition-colors hover:text-gray-950">{t('Shipping')}</a></li>
+					<li><a href={l('/customer-care/returns')} class="transition-colors hover:text-gray-950">{t('Returns & Exchanges')}</a></li>
+					<li><a href={l('/contact')} class="transition-colors hover:text-gray-950">{t('Contact Us')}</a></li>
+					<li><a href={l('/order-track')} class="transition-colors hover:text-gray-950">{t('Track Order')}</a></li>
+				</ul>
+			</nav>
+
+			<nav aria-label={t('Explore')}>
+				<h2 class="mb-5 text-[11px] uppercase tracking-[0.22em] text-gray-500">{t('Explore')}</h2>
+				<ul class="space-y-3 text-sm text-gray-700">
+					<li><a href={l('/journal')} class="transition-colors hover:text-gray-950">{t('Journal')}</a></li>
+					{#each latestStories as story (story.id)}
+						<li><a href={l(`/journal/${story.slug}`)} class="transition-colors hover:text-gray-950">{story.title}</a></li>
+					{/each}
+					<li class="pt-2"><a href={l('/account')} class="transition-colors hover:text-gray-950">{t('My Account')}</a></li>
+					<li><a href={l('/wishlist')} class="transition-colors hover:text-gray-950">{t('Wishlist')}</a></li>
+					<li><a href={l('/personal-data')} class="transition-colors hover:text-gray-950">{t('Personal data')}</a></li>
+				</ul>
+			</nav>
+		</div>
+
+		<div class="border-t border-gray-200">
+			<div class="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-6 text-xs text-gray-500 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
 				<p>{t('© {year} {name}. All rights reserved.', { year: new Date().getFullYear(), name: site.name.toUpperCase() })}</p>
-				{@render languageSwitch('mt-4 md:mt-0')}
+				<ul class="flex flex-wrap gap-x-5 gap-y-2 text-gray-600">
+					<li><a href={l('/terms')} class="transition-colors hover:text-gray-950">{t('Terms of Service')}</a></li>
+					<li><a href={l('/privacy')} class="transition-colors hover:text-gray-950">{t('Privacy Policy')}</a></li>
+					<li><a href={l('/cookies')} class="transition-colors hover:text-gray-950">{t('Cookie Policy')}</a></li>
+				</ul>
 			</div>
 		</div>
 	</footer>

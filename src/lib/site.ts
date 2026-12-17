@@ -81,9 +81,9 @@ export const site = {
 
 	/** Links used by the cookie banner. Add the URL of each page once it exists (e.g. '/privacy'). */
 	legal: {
-		privacy: '',
-		cookies: '',
-		terms: ''
+		privacy: '/privacy',
+		cookies: '/cookies',
+		terms: '/terms'
 	},
 
 	/**
