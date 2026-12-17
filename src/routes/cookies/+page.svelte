@@ -9,7 +9,9 @@
 		{ name: 'guest_order_tracking', purpose: t('Keeps access to an order after guest email verification.'), duration: t('Until the backend session expires') },
 		{ name: 'wc_pending_customer', purpose: t('Temporarily retains sign-up details while email verification is completed.'), duration: t('Up to one day') },
 		{ name: 'aid', purpose: t('A first-party anonymous identifier created by the storefront SDK.'), duration: t('Up to one year') },
-		{ name: 'cookie-consent (local storage)', purpose: t('Remembers your cookie-banner choice in this browser.'), duration: t('Until cleared from browser storage') }
+		{ name: 'cookie-consent (local storage)', purpose: t('Remembers your cookie-banner choice in this browser.'), duration: t('Until cleared from browser storage') },
+		{ name: 'wildcoral-search-history-consent (local storage)', purpose: t('Records whether you allow optional storage of recent searches.'), duration: t('Until changed or cleared from browser storage') },
+		{ name: 'wildcoral-recent-searches (local storage)', purpose: t('Stores up to five recent search terms, only when you enable this preference.'), duration: t('Until cleared from browser storage or consent is withdrawn') }
 	])
 
 	function openCookieSettings() {
@@ -20,7 +22,7 @@
 <LegalPage title={t('Cookie Policy')}>
 	<section>
 		<h2>{t('How this store uses cookies')}</h2>
-		<p>{t('Cookies and similar browser storage help the storefront remember your language, cart, account or verified guest session, and cookie-banner choice. The storefront currently has no optional analytics or advertising categories in its consent controls. The table below lists its current cookies and browser storage, including an anonymous identifier created by the storefront SDK.')}</p>
+		<p>{t('Cookies and similar browser storage help the storefront remember your language, cart, account or verified guest session, and cookie-banner choice. If you choose to enable it, the storefront also stores recent search terms on this device. Analytics and advertising storage are not configured. The table below lists the cookies and browser storage used by the storefront, including an anonymous identifier created by the storefront SDK.')}</p>
 	</section>
 
 	<section>

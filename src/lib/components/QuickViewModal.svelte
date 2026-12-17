@@ -124,10 +124,10 @@
 						{product.description}
 					</p>
 
-					<div class="pt-4">
-						<label class="text-xs tracking-widest uppercase text-gray-500 mb-4 block">
+					<fieldset class="pt-4 min-w-0 border-0 p-0 m-0">
+						<legend class="text-xs tracking-widest uppercase text-gray-500 mb-4 block p-0">
 							{t('Color — {name}', { name: product.colors[selectedColor]?.name })}
-						</label>
+						</legend>
 						<div class="flex gap-3">
 							{#each product.colors as color, index (color.name)}
 								<button
@@ -144,12 +144,12 @@
 								></button>
 							{/each}
 						</div>
-					</div>
+					</fieldset>
 
-					<div class="pt-4">
-						<label class="text-xs tracking-widest uppercase text-gray-500 mb-4 block">
+					<fieldset class="pt-4 min-w-0 border-0 p-0 m-0">
+						<legend class="text-xs tracking-widest uppercase text-gray-500 mb-4 block p-0">
 							{t('Size')}{selectedSize ? ` — ${selectedSize}` : ''}
-						</label>
+						</legend>
 						<div class="grid grid-cols-4 gap-2">
 							{#each product.sizes as size (size)}
 								<button
@@ -163,7 +163,7 @@
 								</button>
 							{/each}
 						</div>
-					</div>
+					</fieldset>
 
 					<div class="space-y-3 pt-6">
 						<button

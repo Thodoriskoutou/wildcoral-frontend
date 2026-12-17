@@ -5,8 +5,10 @@
 	import { getProductsQuery } from '#lib/medusa/catalog.remote.js';
 	import { toCatalogProduct, formatPrice, previewMedia, PRODUCT_FIELDS, type CatalogProduct } from '#lib/medusa/catalog.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 
+	const priceDisplay = getPriceDisplayContext();
 	let searchTerm = $derived(page.url.searchParams.get('q') || '');
 	let hoveredProductColors = $state<{ [key: string]: number }>({});
 	let chosenColors = $state<{ [key: string]: number }>({});
@@ -21,8 +23,8 @@
 				getProductsQuery({ limit: 4, order: '-created_at', fields: PRODUCT_FIELDS })
 			]);
 			return {
-				found: found.products.map(toCatalogProduct),
-				curated: curated.products.map(toCatalogProduct)
+				found: found.products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat)),
+				curated: curated.products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat))
 			};
 		})
 	);

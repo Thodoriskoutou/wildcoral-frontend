@@ -3,23 +3,20 @@
 	import { getProductsQuery } from '#lib/medusa/catalog.remote.js';
 	import { formatPrice, PRODUCT_FIELDS, toCatalogProduct } from '#lib/medusa/catalog.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
+	import { priceForDisplay, type TaxCalculatedPrice } from '#lib/medusa/price-display.js';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
 
-	type SalePrice = {
-		calculated_amount?: number | null;
-		original_amount?: number | null;
-		calculated_price?: { price_list_type?: string | null } | null;
-	};
+	const priceDisplay = getPriceDisplayContext();
 
 	const result = $derived(
 		await safe(async () => {
 			const { products } = await getProductsQuery({ limit: 100, fields: PRODUCT_FIELDS });
 			return products.flatMap((raw) => {
 				const saleVariants = (raw.variants ?? [])
-					.map((variant) => variant.calculated_price as SalePrice | undefined)
-					.filter(
-						(price): price is SalePrice =>
+					.map((variant) => priceForDisplay(variant.calculated_price, priceDisplay.withoutVat))
+					.filter((price): price is TaxCalculatedPrice & { calculated_amount: number; original_amount: number } =>
 							price?.calculated_price?.price_list_type === 'sale' &&
 							typeof price.calculated_amount === 'number' &&
 							typeof price.original_amount === 'number' &&
@@ -29,11 +26,12 @@
 				if (!saleVariants.length) return [];
 
 				const lowestSale = saleVariants.reduce((lowest, price) =>
-					price.calculated_amount! < lowest.calculated_amount! ? price : lowest
+					price.calculated_amount < lowest.calculated_amount ? price : lowest
 				);
 
 				return [{
-					product: toCatalogProduct(raw),
+					product: toCatalogProduct(raw, priceDisplay.withoutVat),
+					salePrice: lowestSale.calculated_amount,
 					originalPrice: lowestSale.original_amount
 				}];
 			});
@@ -84,7 +82,7 @@
 						</div>
 						<h2 class="text-sm transition-opacity group-hover:opacity-70">{offer.product.name}</h2>
 						<p class="mt-1 flex gap-2 text-sm">
-							<span class="font-medium">{formatPrice(offer.product.price, offer.product.currency)}</span>
+							<span class="font-medium">{formatPrice(offer.salePrice, offer.product.currency)}</span>
 							<span class="text-gray-500 line-through">{formatPrice(offer.originalPrice, offer.product.currency)}</span>
 						</p>
 					</a>

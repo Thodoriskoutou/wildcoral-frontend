@@ -350,24 +350,27 @@
 					<h3 class="text-xl mb-6">Text Inputs</h3>
 					<div class="space-y-6 max-w-md">
 						<div>
-							<label class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Default State</label>
+							<label for="system-default-state" class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Default State</label>
 							<input
+								id="system-default-state"
 								type="text"
 								placeholder="Enter text..."
 								class="w-full border-2 border-gray-300 px-4 py-3 text-sm outline-none focus:border-gray-900 transition-colors"
 							/>
 						</div>
 						<div>
-							<label class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Focus State</label>
+							<label for="system-focus-state" class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Focus State</label>
 							<input
+								id="system-focus-state"
 								type="text"
 								placeholder="Enter text..."
 								class="w-full border-2 border-gray-900 px-4 py-3 text-sm outline-none"
 							/>
 						</div>
 						<div>
-							<label class="text-xs tracking-[0.2em] uppercase block mb-2 text-red-600">Error State</label>
+							<label for="system-error-state" class="text-xs tracking-[0.2em] uppercase block mb-2 text-red-600">Error State</label>
 							<input
+								id="system-error-state"
 								type="text"
 								placeholder="Enter text..."
 								class="w-full border-2 border-red-500 px-4 py-3 text-sm outline-none"
@@ -378,8 +381,9 @@
 							</p>
 						</div>
 						<div>
-							<label class="text-xs tracking-[0.2em] uppercase block mb-2 text-green-700">Success State</label>
+							<label for="system-success-state" class="text-xs tracking-[0.2em] uppercase block mb-2 text-green-700">Success State</label>
 							<input
+								id="system-success-state"
 								type="text"
 								value="john@example.com"
 								readonly
@@ -397,8 +401,8 @@
 					<h3 class="text-xl mb-6">Select Dropdowns</h3>
 					<div class="space-y-4 max-w-md">
 						<div>
-							<label class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Select Size</label>
-							<select class="w-full border-2 border-gray-300 px-4 py-3 text-sm outline-none focus:border-gray-900 transition-colors">
+							<label for="system-select-size" class="text-xs tracking-[0.2em] uppercase block mb-2 text-gray-700">Select Size</label>
+							<select id="system-select-size" class="w-full border-2 border-gray-300 px-4 py-3 text-sm outline-none focus:border-gray-900 transition-colors">
 								<option>Select an option</option>
 								<option>XS</option>
 								<option>S</option>

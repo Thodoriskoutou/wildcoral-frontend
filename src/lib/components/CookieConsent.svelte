@@ -12,8 +12,12 @@
 
 	let isVisible = $state(false);
 	let showDetails = $state(false);
+	let saveRecentSearches = $state(false);
+
+	const searchHistoryConsentKey = 'wildcoral-search-history-consent';
 
 	$effect(() => {
+		saveRecentSearches = localStorage.getItem(searchHistoryConsentKey) === 'true';
 		const hasConsented = localStorage.getItem('cookie-consent');
 		if (!hasConsented) {
 			const timer = setTimeout(() => (isVisible = true), 1000);
@@ -30,14 +34,26 @@
 		return () => window.removeEventListener('wildcoral:cookie-settings', openSettings);
 	});
 
-	function handleAcceptEssential() {
-		localStorage.setItem('cookie-consent', 'essential');
+	function saveConsent(allowSearchHistory: boolean) {
+		localStorage.setItem('cookie-consent', allowSearchHistory ? 'preferences' : 'essential');
+		localStorage.setItem(searchHistoryConsentKey, String(allowSearchHistory));
+		if (!allowSearchHistory) localStorage.removeItem('wildcoral-recent-searches');
+		window.dispatchEvent(new Event('wildcoral:search-history-consent'));
 		isVisible = false;
+		showDetails = false;
+	}
+
+	function handleAcceptEssential() {
+		saveConsent(false);
 	}
 
 	function handleReject() {
 		localStorage.setItem('cookie-consent', 'rejected');
+		localStorage.setItem(searchHistoryConsentKey, 'false');
+		localStorage.removeItem('wildcoral-recent-searches');
+		window.dispatchEvent(new Event('wildcoral:search-history-consent'));
 		isVisible = false;
+		showDetails = false;
 	}
 </script>
 
@@ -83,12 +99,19 @@
 								>
 									{t('Essential Only')}
 								</button>
+								<button
+									type="button"
+									onclick={() => saveConsent(true)}
+									class="flex-1 border border-gray-900 py-3 px-6 text-sm tracking-[0.12em] uppercase transition-colors hover:bg-gray-100"
+								>
+									{t('Allow Search History')}
+								</button>
 								<a href={l('/cookies')} class="flex items-center justify-center px-4 text-sm underline hover:opacity-70">{t('Cookie Policy')}</a>
 							</div>
 						</div>
 					{:else}
 						<div>
-							<p class="text-sm text-gray-600 mb-6">{t('The store does not currently offer optional analytics or advertising controls because no optional categories are configured. The Cookie Policy lists the browser storage currently used.')}</p>
+							<p class="text-sm text-gray-600 mb-6">{t('Optional storage is limited to saving recent searches on this device. Analytics and advertising storage are not configured.')}</p>
 
 							<div class="space-y-4 mb-6">
 								<label
@@ -105,17 +128,23 @@
 
 								<div class="flex items-start gap-3 border border-gray-200 p-4">
 									<div class="flex-1">
-										<p class="text-sm font-medium mb-1">{t('Optional cookies')}</p>
+										<p class="text-sm font-medium mb-1">{t('Recent search preferences')}</p>
 										<p class="text-xs text-gray-500">
-											{t('No optional analytics or advertising choices are currently configured in this storefront.')}
+											{t('Save recent search terms in this browser so they can be used next time.')}
 										</p>
 									</div>
+									<input
+										type="checkbox"
+										bind:checked={saveRecentSearches}
+										class="mt-0.5 h-4 w-4 accent-gray-900"
+										aria-label={t('Save recent searches')}
+									/>
 								</div>
 							</div>
 
 							<div class="flex flex-col md:flex-row gap-3">
 								<button
-									onclick={handleAcceptEssential}
+									onclick={() => saveConsent(saveRecentSearches)}
 									class="flex-1 bg-gray-900 text-white py-3 px-6 text-sm tracking-[0.2em] uppercase hover:bg-gray-800 transition-all"
 								>
 									{t('Save Preferences')}

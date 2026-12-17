@@ -4,9 +4,13 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { building } from '$app/environment';
-	import { getCart } from 'sveltekit-medusa-sdk/cart';
-	import { getProductCategoriesQuery } from '#lib/medusa/catalog.remote.js';
+	import { building } from '$app/env';
+	import { getCart, getShippingOptions } from 'sveltekit-medusa-sdk/cart';
+	import { getCustomer } from 'sveltekit-medusa-sdk/customer';
+	import { getProductCategoriesQuery, getProductsQuery } from '#lib/medusa/catalog.remote.js';
+	import { toCatalogProduct, PRODUCT_FIELDS, type CatalogProduct } from '#lib/medusa/catalog.js';
+	import { customerUsesNetPrices } from '#lib/medusa/price-display.js';
+	import { setPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import type { ContentItem } from 'medusa-js-sdk';
 	import { listJournalItems } from '#lib/medusa/journal.js';
 	import { SITE_NAME, SITE_URL } from '$app/env/public';
@@ -17,6 +21,7 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import ScrollProgressBar from '#lib/components/ScrollProgressBar.svelte';
 	import CookieConsent from '#lib/components/CookieConsent.svelte';
+	import FreeShippingNudge from '#lib/components/FreeShippingNudge.svelte';
 	import ShoppingBag from '@lucide/svelte/icons/shopping-bag';
 	import Search from '@lucide/svelte/icons/search';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
@@ -36,7 +41,43 @@
 	// Header badge: read without awaiting so the header never blocks rendering (or fails) if Medusa
 	// is unreachable. `addToCart` and the other cart commands update this same query in place.
 	const cartQuery = building ? null : getCart();
-	const cartCount = $derived(cartQuery?.current?.items?.reduce((n, item) => n + item.quantity, 0) ?? 0);
+	const cartCount = $derived(cartQuery?.current?.items?.reduce((n: number, item: { quantity: number }) => n + item.quantity, 0) ?? 0);
+	const cartItemTotal = $derived(cartQuery?.current?.item_total ?? 0);
+	const shippingAddressKey = $derived([
+		cartQuery?.current?.id ?? '',
+		cartItemTotal,
+		cartQuery?.current?.shipping_address?.country_code ?? '',
+		cartQuery?.current?.shipping_address?.postal_code ?? ''
+	].join(':'));
+	let shippingOptions = $state<unknown[]>([]);
+	let shippingOptionsError = $state(false);
+	$effect(() => {
+		const key = shippingAddressKey;
+		if (!key || !cartQuery?.current?.id || cartItemTotal <= 0) {
+			shippingOptions = [];
+			shippingOptionsError = false;
+			return;
+		}
+		let cancelled = false;
+		shippingOptionsError = false;
+		getShippingOptions().then(
+			(options: unknown[]) => {
+				if (!cancelled) shippingOptions = options;
+			},
+			() => {
+				if (!cancelled) shippingOptionsError = true;
+			}
+		);
+		return () => {
+			cancelled = true;
+		};
+	});
+	const priceDisplay = $state({ withoutVat: false });
+	setPriceDisplayContext(priceDisplay);
+	const customerQuery = building ? null : getCustomer();
+	$effect(() => {
+		priceDisplay.withoutVat = customerUsesNetPrices(customerQuery?.current);
+	});
 
 	// Menu + footer "Shop" links come from the categories managed in the Medusa admin (top level
 	// only, in the admin's rank order). Also read without awaiting, for the same reason as the cart.
@@ -70,6 +111,12 @@
 	let searchOpen = $state(false);
 	let searchQuery = $state('');
 	let searchInput = $state<HTMLInputElement>();
+	let searchSuggestions = $state<CatalogProduct[]>([]);
+	let searchSuggestionError = $state('');
+	let searchLoading = $state(false);
+	let activeSuggestion = $state(-1);
+	let recentSearches = $state<string[]>([]);
+	let searchHistoryAllowed = $state(false);
 
 	let isHomePage = $derived(pathOf(page.url.pathname) === '/');
 
@@ -96,9 +143,47 @@
 	function handleSearch(e: SubmitEvent) {
 		e.preventDefault();
 		if (searchQuery.trim()) {
-			goto(l(`/search?q=${encodeURIComponent(searchQuery)}`));
+			saveRecentSearch(searchQuery);
+			goto(l(`/search?q=${encodeURIComponent(searchQuery.trim())}`));
 			searchOpen = false;
 			searchQuery = '';
+		}
+	}
+
+	function saveRecentSearch(value: string) {
+		const query = value.trim();
+		if (!query || !searchHistoryAllowed) return;
+		const next = [query, ...recentSearches.filter((item) => item.toLowerCase() !== query.toLowerCase())].slice(0, 5);
+		localStorage.setItem('wildcoral-recent-searches', JSON.stringify(next));
+		recentSearches = next;
+	}
+
+	function chooseSuggestion(product: CatalogProduct) {
+		saveRecentSearch(searchQuery);
+		searchOpen = false;
+		searchQuery = '';
+		goto(l(`/product/${product.handle}`));
+	}
+
+	function chooseRecentSearch(term: string) {
+		searchQuery = term;
+		saveRecentSearch(term);
+		searchOpen = false;
+		goto(l(`/search?q=${encodeURIComponent(term)}`));
+	}
+
+	function handleSearchKeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowDown' && searchSuggestions.length) {
+			event.preventDefault();
+			activeSuggestion = (activeSuggestion + 1) % searchSuggestions.length;
+		} else if (event.key === 'ArrowUp' && searchSuggestions.length) {
+			event.preventDefault();
+			activeSuggestion = activeSuggestion <= 0 ? searchSuggestions.length - 1 : activeSuggestion - 1;
+		} else if (event.key === 'Enter' && activeSuggestion >= 0 && searchSuggestions[activeSuggestion]) {
+			event.preventDefault();
+			chooseSuggestion(searchSuggestions[activeSuggestion]);
+		} else if (event.key === 'Escape') {
+			searchOpen = false;
 		}
 	}
 
@@ -116,6 +201,59 @@
 
 	$effect(() => {
 		if (searchOpen) searchInput?.focus({ preventScroll: true });
+	});
+
+	$effect(() => {
+		const refreshSearchHistory = () => {
+			searchHistoryAllowed = localStorage.getItem('wildcoral-search-history-consent') === 'true';
+			if (!searchHistoryAllowed) {
+				recentSearches = [];
+				return;
+			}
+			try {
+				const value: unknown = JSON.parse(localStorage.getItem('wildcoral-recent-searches') ?? '[]');
+				recentSearches = Array.isArray(value)
+					? value.filter((term): term is string => typeof term === 'string').slice(0, 5)
+					: [];
+			} catch {
+				localStorage.removeItem('wildcoral-recent-searches');
+				recentSearches = [];
+			}
+		};
+		refreshSearchHistory();
+		window.addEventListener('wildcoral:search-history-consent', refreshSearchHistory);
+		return () => window.removeEventListener('wildcoral:search-history-consent', refreshSearchHistory);
+	});
+
+	$effect(() => {
+		const query = searchQuery.trim();
+		activeSuggestion = -1;
+		searchSuggestionError = '';
+		if (!searchOpen || query.length < 2) {
+			searchSuggestions = [];
+			searchLoading = false;
+			return;
+		}
+
+		let cancelled = false;
+		const timer = setTimeout(async () => {
+			searchLoading = true;
+			try {
+				const result = await getProductsQuery({ q: query, limit: 6, fields: PRODUCT_FIELDS });
+				if (!cancelled) searchSuggestions = result.products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat));
+			} catch {
+				if (!cancelled) {
+					searchSuggestions = [];
+					searchSuggestionError = t('Search suggestions are temporarily unavailable.');
+				}
+			} finally {
+				if (!cancelled) searchLoading = false;
+			}
+		}, 250);
+		return () => {
+			cancelled = true;
+			clearTimeout(timer);
+		};
 	});
 </script>
 
@@ -143,6 +281,12 @@
 <MetaProvider site={{ siteName: SITE_NAME, siteUrl: SITE_URL, titleTemplate: `%s | ${SITE_NAME}` }}>
 <div class="min-h-screen bg-white flex flex-col">
 	<ScrollProgressBar />
+	<FreeShippingNudge
+		itemTotal={cartItemTotal}
+		currency={cartQuery?.current?.currency_code ?? 'eur'}
+		{shippingOptions}
+		error={shippingOptionsError}
+	/>
 
 	<header
 		class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 		{menuOpen || searchOpen
@@ -273,6 +417,12 @@
 								type="text"
 								name="q"
 								bind:value={searchQuery}
+								role="combobox"
+								aria-autocomplete="list"
+								aria-expanded={searchOpen && searchQuery.trim().length >= 2}
+								aria-controls="site-search-suggestions"
+								aria-activedescendant={activeSuggestion >= 0 ? `site-search-option-${activeSuggestion}` : undefined}
+								onkeydown={handleSearchKeydown}
 								placeholder={t('Search for swimwear, styles, or stories...')}
 								autocomplete="off"
 								class="min-w-0 flex-grow border-0 bg-transparent py-3 text-base caret-gray-900 outline-none selection:bg-gray-900 selection:text-white focus:border-0 focus:outline-none focus:ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-0 placeholder:text-gray-400 sm:text-lg"
@@ -285,6 +435,50 @@
 								<ArrowRight class="h-4 w-4" />
 							</button>
 						</div>
+						{#if searchQuery.trim().length >= 2}
+							<div id="site-search-suggestions" role="listbox" aria-label={t('Search suggestions')} class="mt-2 border border-gray-200 bg-white">
+								{#if searchLoading}
+									<p class="px-4 py-3 text-sm text-gray-500">{t('Searching…')}</p>
+								{:else if searchSuggestionError}
+									<p role="alert" class="px-4 py-3 text-sm text-red-700">{searchSuggestionError}</p>
+								{:else if searchSuggestions.length}
+									{#each searchSuggestions as product, index (product.id)}
+										<button
+											id="site-search-option-{index}"
+											type="button"
+											tabindex="-1"
+											role="option"
+											aria-selected={activeSuggestion === index}
+											onmouseenter={() => (activeSuggestion = index)}
+											onclick={() => chooseSuggestion(product)}
+											class="flex w-full items-center justify-between border-b border-gray-100 px-4 py-3 text-left text-sm transition-colors last:border-b-0 {activeSuggestion === index
+												? 'bg-gray-900 text-white'
+												: 'hover:bg-gray-50'}"
+										>
+											<span>{product.name}</span>
+											<span class="ml-4 text-xs opacity-70">{product.category}</span>
+										</button>
+									{/each}
+								{:else}
+									<p class="px-4 py-3 text-sm text-gray-500">{t('No matching products found.')}</p>
+								{/if}
+							</div>
+						{:else if searchHistoryAllowed && recentSearches.length}
+							<div class="mt-4">
+								<p class="mb-2 text-[10px] uppercase tracking-[0.2em] text-gray-500">{t('Recent searches')}</p>
+								<div class="flex flex-wrap gap-2">
+									{#each recentSearches as term (term)}
+										<button
+											type="button"
+											onclick={() => chooseRecentSearch(term)}
+											class="border border-gray-200 px-3 py-2 text-xs transition-colors hover:border-gray-900 hover:bg-gray-900 hover:text-white"
+										>
+											{term}
+										</button>
+									{/each}
+								</div>
+							</div>
+						{/if}
 						<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
 						<p class="text-xs leading-relaxed text-gray-500">
 							{t('Try searching: "bikini", "one piece", "white", or "resort"')}
@@ -401,6 +595,16 @@
 									onclick={() => (menuOpen = false)}
 								>
 									{t('Returns')}
+								</a>
+							</li>
+							<li>
+								<a href={l('/payment-methods')} class="text-lg hover:opacity-70 transition-opacity" onclick={() => (menuOpen = false)}>
+									{t('Payment Methods')}
+								</a>
+							</li>
+							<li>
+								<a href={l('/withdrawal')} class="text-lg hover:opacity-70 transition-opacity" onclick={() => (menuOpen = false)}>
+									{t('Withdrawal Information')}
 								</a>
 							</li>
 							<li>
@@ -533,6 +737,8 @@
 					<li><a href={l('/customer-care')} class="transition-colors hover:text-gray-950">{t('Size Guide')}</a></li>
 					<li><a href={l('/customer-care/shipping')} class="transition-colors hover:text-gray-950">{t('Shipping')}</a></li>
 					<li><a href={l('/customer-care/returns')} class="transition-colors hover:text-gray-950">{t('Returns & Exchanges')}</a></li>
+					<li><a href={l('/payment-methods')} class="transition-colors hover:text-gray-950">{t('Payment Methods')}</a></li>
+					<li><a href={l('/withdrawal')} class="transition-colors hover:text-gray-950">{t('Withdrawal Information')}</a></li>
 					<li><a href={l('/contact')} class="transition-colors hover:text-gray-950">{t('Contact Us')}</a></li>
 					<li><a href={l('/order-track')} class="transition-colors hover:text-gray-950">{t('Track Order')}</a></li>
 				</ul>
@@ -546,6 +752,7 @@
 						<li><a href={l(`/journal/${story.slug}`)} class="transition-colors hover:text-gray-950">{story.title}</a></li>
 					{/each}
 					<li class="pt-2"><a href={l('/account')} class="transition-colors hover:text-gray-950">{t('My Account')}</a></li>
+					<li><a href={l('/company-profile')} class="transition-colors hover:text-gray-950">{t('Company Profile')}</a></li>
 					<li><a href={l('/wishlist')} class="transition-colors hover:text-gray-950">{t('Wishlist')}</a></li>
 					<li><a href={l('/personal-data')} class="transition-colors hover:text-gray-950">{t('Personal data')}</a></li>
 				</ul>
@@ -559,6 +766,7 @@
 					<li><a href={l('/terms')} class="transition-colors hover:text-gray-950">{t('Terms of Service')}</a></li>
 					<li><a href={l('/privacy')} class="transition-colors hover:text-gray-950">{t('Privacy Policy')}</a></li>
 					<li><a href={l('/cookies')} class="transition-colors hover:text-gray-950">{t('Cookie Policy')}</a></li>
+					<li><a href={l('/company-profile')} class="transition-colors hover:text-gray-950">{t('Company Profile')}</a></li>
 				</ul>
 			</div>
 		</div>

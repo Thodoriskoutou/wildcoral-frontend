@@ -6,10 +6,12 @@
 	import { toPost, listJournalItems, readJournalItem } from '#lib/medusa/journal.js';
 	import { toCatalogProduct, formatPrice, PRODUCT_FIELDS } from '#lib/medusa/catalog.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import { site } from '#lib/site.js';
 	import { dev } from '$app/env';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 
+	const priceDisplay = getPriceDisplayContext();
 	// The post (as sanitized HTML, rendered by the content plugin), the other posts for "Continue
 	// Reading", and the products for "Shop the Story": the ones the post lists in its `products`
 	// field, otherwise the newest three.
@@ -30,11 +32,11 @@
 			const chosen = post.productHandles.length
 				? (await Promise.all(post.productHandles.map((slug) => getProductQuery({ slug, fields: PRODUCT_FIELDS }))))
 						.filter((p) => p !== null)
-						.map(toCatalogProduct)
+						.map((product) => toCatalogProduct(product, priceDisplay.withoutVat))
 				: [];
 			const products = chosen.length
 				? chosen
-				: (await getProductsQuery({ limit: 3, order: '-created_at', fields: PRODUCT_FIELDS })).products.map(toCatalogProduct);
+				: (await getProductsQuery({ limit: 3, order: '-created_at', fields: PRODUCT_FIELDS })).products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat));
 
 			return { post, others, products };
 		})

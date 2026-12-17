@@ -18,12 +18,14 @@
 	import { formatPrice } from '#lib/medusa/catalog.js';
 	import CouponInput from '#lib/components/CouponInput.svelte';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 
 	// The live Medusa cart (tied to the visitor's cart cookie). Commands below update this same
 	// query in place, so the page re-renders without any manual state.
 	const cart = $derived(await getCart());
 	const items = $derived(cart?.items ?? []);
 	const currency = $derived((cart?.currency_code ?? 'eur').toUpperCase());
+	const priceDisplay = getPriceDisplayContext();
 
 	let giftMessage = $state('');
 	let showGiftMessage = $state(false);
@@ -78,7 +80,7 @@
 			// The promotion commands don't reliably push their result into the cart query on the
 			// client, so refresh it explicitly to get the new discount and total on screen.
 			await getCart().refresh();
-			const ok = updated?.promotions?.some((p) => p.code?.toUpperCase() === code) ?? false;
+			const ok = updated?.promotions?.some((promotion: { code?: string | null }) => promotion.code?.toUpperCase() === code) ?? false;
 			return ok ? { ok, message: t('Discount applied') } : { ok, message: t('Invalid coupon code') };
 		} catch {
 			return { ok: false, message: t('Invalid coupon code') };
@@ -280,6 +282,13 @@
 								</div>
 							{/if}
 
+							{#if priceDisplay.withoutVat && (cart?.tax_total ?? 0) > 0}
+								<div class="flex justify-between text-sm">
+									<span class="text-gray-600">{t('VAT')}</span>
+									<span>{formatPrice(cart?.tax_total ?? 0, currency)}</span>
+								</div>
+							{/if}
+
 							<div class="flex justify-between text-sm">
 								<span class="text-gray-600">{t('Shipping')}</span>
 								<span class="text-gray-600">{t('At checkout')}</span>
@@ -305,6 +314,9 @@
 							<span class="font-serif">{t('Total')}</span>
 							<span class="font-medium">{formatPrice(cart?.total ?? 0, currency)}</span>
 						</div>
+						{#if !priceDisplay.withoutVat && (cart?.tax_total ?? 0) > 0}
+							<p class="-mt-6 mb-8 text-right text-xs text-gray-500">{t('Includes VAT: {amount}', { amount: formatPrice(cart?.tax_total ?? 0, currency) })}</p>
+						{/if}
 
 						<a
 							href={l('/checkout')}

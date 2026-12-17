@@ -75,6 +75,13 @@ export const site = {
 	phone: '',
 	/** Shown on the /contact page, e.g. 'Ermou 12, 105 63 Athens'. Empty hides the line. */
 	address: '' as Localized,
+	/** Business details shown on /company-profile. Fill only with verified public information. */
+	companyProfile: {
+		legalName: '',
+		registrationNumber: '',
+		vatNumber: '',
+		registeredAddress: '' as Localized
+	},
 
 	/** Support hours shown on the /contact and customer-care pages, e.g. 'Monday–Friday, 10:00–18:00 (Athens time)'. Empty hides the line. */
 	supportHours: '' as Localized,

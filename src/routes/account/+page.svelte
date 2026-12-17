@@ -13,12 +13,15 @@
 	import * as Auth from '#lib/components/ui/auth/index.js';
 	import { logout } from 'sveltekit-medusa-sdk/auth';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
+
+	const priceDisplay = getPriceDisplayContext();
 	import { getMyOrders } from '#lib/medusa/tracking.remote.js';
 	import { getSavedProductIds } from '#lib/medusa/wishlist.remote.js';
 	import { wishlist } from '#lib/medusa/wishlist-state.svelte.js';
 	import { toCatalogProduct, formatPrice, PRODUCT_FIELDS } from '#lib/medusa/catalog.js';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import { photos } from '#lib/site.js';
 	import { dev } from '$app/env';
 	import OrderCard from '#lib/components/account/OrderCard.svelte';
@@ -49,7 +52,7 @@
 		const products = await Promise.all(
 			productIds.slice(0, 24).map((id) => getProductQuery({ id, fields: PRODUCT_FIELDS }).catch(() => null))
 		);
-		return products.filter((p) => !!p).map(toCatalogProduct);
+		return products.filter((p) => !!p).map((product) => toCatalogProduct(product, priceDisplay.withoutVat));
 	}
 
 	async function removeSaved(productId: string) {

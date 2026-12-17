@@ -5,9 +5,11 @@
 	import { formatPrice, PRODUCT_FIELDS, toCatalogProduct } from '#lib/medusa/catalog.js';
 	import { wishlist } from '#lib/medusa/wishlist-state.svelte.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
 
+	const priceDisplay = getPriceDisplayContext();
 	let removedIds = $state<string[]>([]);
 	let actionError = $state(false);
 
@@ -23,7 +25,7 @@
 			);
 			return {
 				signedIn: true,
-				products: products.filter((product) => product !== null).map(toCatalogProduct)
+				products: products.filter((product) => product !== null).map((product) => toCatalogProduct(product, priceDisplay.withoutVat))
 			};
 		})
 	);

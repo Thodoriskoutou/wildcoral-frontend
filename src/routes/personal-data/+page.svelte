@@ -4,6 +4,7 @@
 	import type { DataRequest } from '#lib/medusa/privacy.remote.js';
 	import { safe } from '#lib/medusa/safe.js';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
+	import * as XLSX from 'xlsx';
 
 	const result = $derived(
 		await safe(() => getMyDataAccess())
@@ -18,19 +19,70 @@
 	let deletionAlreadyRequested = $state(false);
 	let deletionError = $state(false);
 
+	function record(value: unknown): Record<string, unknown> | null {
+		return typeof value === 'object' && value !== null && !Array.isArray(value)
+			? (value as Record<string, unknown>)
+			: null;
+	}
+
+	function cellValue(value: unknown): string | number | boolean {
+		if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+		if (value == null) return '';
+		return JSON.stringify(value);
+	}
+
+	function sheetName(value: string, used: Set<string>): string {
+		const base = value.replace(/[\\/?*:\[\]]/g, ' ').trim().slice(0, 31) || 'Personal Data';
+		let name = base;
+		let suffix = 2;
+		while (used.has(name.toLowerCase())) {
+			const ending = ` ${suffix++}`;
+			name = `${base.slice(0, 31 - ending.length)}${ending}`;
+		}
+		used.add(name.toLowerCase());
+		return name;
+	}
+
+	function downloadSpreadsheet(data: Record<string, unknown>) {
+		const workbook = XLSX.utils.book_new();
+		const usedSheetNames = new Set<string>();
+
+		for (const [key, value] of Object.entries(data)) {
+			if (Array.isArray(value)) {
+				const records = value.map(record);
+				const fields = [...new Set(records.flatMap((item) => item ? Object.keys(item) : []))];
+				const rows: (string | number | boolean)[][] = fields.length
+					? [
+							fields,
+							...records
+								.filter((item): item is Record<string, unknown> => item !== null)
+								.map((item) => fields.map((field) => cellValue(item[field])))
+						]
+					: [['Value'], ...value.map((item) => [cellValue(item)])];
+				XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), sheetName(key, usedSheetNames));
+				continue;
+			}
+
+			const object = record(value);
+			const rows = object
+				? [['Field', 'Value'], ...Object.entries(object).map(([field, item]) => [field, cellValue(item)])]
+				: [['Field', 'Value'], [key, cellValue(value)]];
+			XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), sheetName(key, usedSheetNames));
+		}
+
+		if (!workbook.SheetNames.length) {
+			XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Field', 'Value']]), 'Personal Data');
+		}
+		XLSX.writeFile(workbook, `wild-coral-personal-data-${new Date().toISOString().slice(0, 10)}.xlsx`);
+	}
+
 	async function downloadData() {
 		if (exporting) return;
 		exporting = true;
 		exportError = false;
 		try {
 			const data = await exportMyPersonalData();
-			const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-			const url = URL.createObjectURL(blob);
-			const link = document.createElement('a');
-			link.href = url;
-			link.download = `wild-coral-personal-data-${new Date().toISOString().slice(0, 10)}.json`;
-			link.click();
-			URL.revokeObjectURL(url);
+			downloadSpreadsheet(data);
 		} catch {
 			exportError = true;
 		} finally {
@@ -92,14 +144,14 @@
 
 		<section class="mt-10 border-2 border-gray-200 p-6 md:p-8">
 			<h2 class="font-serif text-2xl">{t('Download your data')}</h2>
-			<p class="mt-3 text-sm leading-relaxed text-gray-600">{t('Download a JSON copy of the personal data associated with your account.')}</p>
+			<p class="mt-3 text-sm leading-relaxed text-gray-600">{t('Download an Excel spreadsheet of the personal data associated with your account.')}</p>
 			<button
 				type="button"
 				onclick={downloadData}
 				disabled={exporting}
 				class="mt-6 bg-gray-900 px-7 py-3 text-xs uppercase tracking-[0.15em] text-white hover:bg-gray-800 disabled:opacity-50"
 			>
-				{exporting ? t('Preparing download…') : t('Download personal data')}
+				{exporting ? t('Preparing download…') : t('Download Excel data')}
 			</button>
 			{#if exportError}
 				<p role="alert" class="mt-4 text-sm text-red-700">{t('Your data export could not be created. Please try again later.')}</p>

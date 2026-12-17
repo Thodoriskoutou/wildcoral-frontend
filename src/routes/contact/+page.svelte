@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { StoreCustomer } from '@medusajs/types';
 	import { t, l, localized } from '#lib/i18n/index.js';
 	// Contact: Medusa validates and delivers this form through its configured SMTP Notification Module.
 	import Mail from '@lucide/svelte/icons/mail';
@@ -20,7 +21,7 @@
 		'w-full border-2 border-gray-300 px-4 py-3 text-sm outline-none focus:border-gray-900 transition-colors aria-invalid:border-red-600';
 
 	// A signed-in customer doesn't have to type their name and email again.
-	const customer = $derived((await safe(() => getCustomer())).data ?? null);
+	const customer = $derived((await safe(() => getCustomer())).data as StoreCustomer | null);
 
 	const fields = sendContactMessage.fields;
 	let sent = $state(false);

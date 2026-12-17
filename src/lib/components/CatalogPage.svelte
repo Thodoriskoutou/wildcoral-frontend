@@ -27,11 +27,13 @@
 		type SortKey
 	} from '#lib/medusa/filters.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import { site, photos } from '#lib/site.js';
 	import { dev } from '$app/env';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
 
 	let { categoryHandle = null }: { categoryHandle?: string | null } = $props();
+	const priceDisplay = getPriceDisplayContext();
 
 	// Live catalog from Medusa. Awaiting inside `$derived` works because
 	// `compilerOptions.experimental.async` is enabled in vite.config.ts. There is deliberately no
@@ -42,7 +44,7 @@
 				getProductsQuery({ limit: 100, fields: PRODUCT_FIELDS }),
 				getProductCategoriesQuery({ limit: 100 })
 			]);
-			const products = productsResult.products.map(toCatalogProduct);
+			const products = productsResult.products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat));
 			// Category filter options come from Medusa (in the admin's rank order), limited to
 			// categories that actually contain products so a filter never leads to an empty page.
 			const categories = categoriesResult.product_categories
@@ -74,12 +76,26 @@
 	const selectedSort = $derived(SORTS.find((sort) => sort.key === filters.sort) ?? SORTS[0]);
 	const options = $derived(filterOptions(products));
 	const filteredProducts = $derived(applyFilters(products, filters));
+	const pageSize = 12;
+	const requestedPage = $derived(Number(page.url.searchParams.get('page')) || 1);
+	const totalPages = $derived(Math.max(1, Math.ceil(filteredProducts.length / pageSize)));
+	const currentPage = $derived(Math.min(Math.max(1, requestedPage), totalPages));
+	const pageProducts = $derived(filteredProducts.slice((currentPage - 1) * pageSize, currentPage * pageSize));
+	const pageNumbers = $derived(Array.from({ length: totalPages }, (_, index) => index + 1));
 	const filterCount = $derived(activeFilterCount(filters));
 	const secondaryFilterCount = $derived(activeFilterCount({ ...filters, category: 'all' }));
 	const currency = $derived(products[0]?.currency ?? 'EUR');
 
 	function setFilters(patch: Parameters<typeof filtersHref>[1]) {
 		goto(filtersHref(page.url, patch), { replace: true, reset: false });
+	}
+
+	function changePage(nextPage: number) {
+		const params = new URLSearchParams(page.url.search);
+		if (nextPage <= 1) params.delete('page');
+		else params.set('page', String(nextPage));
+		const query = params.toString();
+		goto(page.url.pathname + (query ? `?${query}` : ''), { replace: true, reset: false });
 	}
 
 	function selectCategory(name: string) {
@@ -89,7 +105,7 @@
 	}
 
 	function clearFilters() {
-		setFilters({ sizes: [], colors: [], styles: [], maxPrice: null, inStock: false });
+		setFilters({ sizes: [], colors: [], styles: [], maxPrice: null, inStock: false, onSale: false });
 	}
 
 	const toggleValue = (list: string[], value: string) => (list.includes(value) ? list.filter((v) => v !== value) : [...list, value]);
@@ -101,7 +117,8 @@
 		...filters.colors.map((color) => ({ key: `color-${color}`, label: color, remove: () => setFilters({ colors: filters.colors.filter((v) => v !== color) }) })),
 		...filters.styles.map((style) => ({ key: `style-${style}`, label: style, remove: () => setFilters({ styles: filters.styles.filter((v) => v !== style) }) })),
 		...(filters.maxPrice !== null ? [{ key: 'max', label: `Up to ${formatPrice(filters.maxPrice, currency)}`, remove: () => setFilters({ maxPrice: null }) }] : []),
-		...(filters.inStock ? [{ key: 'stock', label: t('In stock'), remove: () => setFilters({ inStock: false }) }] : [])
+		...(filters.inStock ? [{ key: 'stock', label: t('In stock'), remove: () => setFilters({ inStock: false }) }] : []),
+		...(filters.onSale ? [{ key: 'sale', label: t('On sale'), remove: () => setFilters({ onSale: false }) }] : [])
 	]);
 
 	let showFilters = $state(false);
@@ -435,6 +452,18 @@
 						<span class="text-sm group-hover:opacity-70 transition-opacity">{t('In stock only')}</span>
 					</label>
 				</div>
+
+				<div class="mb-8">
+					<label class="group flex cursor-pointer items-center space-x-3">
+						<input
+							type="checkbox"
+							checked={filters.onSale}
+							onchange={(e) => setFilters({ onSale: e.currentTarget.checked })}
+							class="w-4 h-4 text-gray-900 accent-gray-900 focus:ring-gray-900"
+						/>
+						<span class="text-sm group-hover:opacity-70 transition-opacity">{t('On sale')}</span>
+					</label>
+				</div>
 			</div>
 
 			<div class="space-y-3 border-t border-gray-200 px-8 py-6">
@@ -473,10 +502,10 @@
 					<p class="text-sm text-gray-600">{t('Our collection is being prepared — please check back soon.')}</p>
 				</div>
 			{/if}
-			{#each filteredProducts as product, index (product.id)}
+			{#each pageProducts as product, index (product.id)}
 				{@const patternIndex = index % 4}
 				{@const activeColorIndex = getActiveColorIndex(product)}
-				{@const nextProduct = filteredProducts[index + 1]}
+				{@const nextProduct = pageProducts[index + 1]}
 
 				{#if patternIndex === 0 || (patternIndex === 1 && !nextProduct)}
 					<div class="grid grid-cols-1 lg:grid-cols-5 gap-8">
@@ -631,7 +660,7 @@
 			{/each}
 
 			<!-- 4. In-grid editorial break (after the 3rd product): a photo and one line -->
-			{#if filteredProducts.length > 3}
+			{#if pageProducts.length > 3}
 				<div class="my-16 py-24 bg-gray-50 border-y border-gray-200">
 					<div class="max-w-4xl mx-auto text-center px-8">
 						<div class="relative aspect-[16/9] border border-gray-200 bg-gray-100 mb-8 overflow-hidden">
@@ -645,6 +674,39 @@
 						<p class="text-xl italic font-serif text-gray-700 leading-relaxed">{t('Made for long days by the water.')}</p>
 					</div>
 				</div>
+			{/if}
+
+			{#if totalPages > 1}
+				<nav aria-label={t('Product pages')} class="flex items-center justify-center gap-2 pt-8">
+					<button
+						type="button"
+						disabled={currentPage === 1}
+						onclick={() => changePage(currentPage - 1)}
+						class="border border-gray-300 px-3 py-2 text-sm transition-colors hover:border-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
+					>
+						{t('Previous')}
+					</button>
+					{#each pageNumbers as pageNumber (pageNumber)}
+						<button
+							type="button"
+							aria-current={pageNumber === currentPage ? 'page' : undefined}
+							onclick={() => changePage(pageNumber)}
+							class="h-10 min-w-10 border px-3 text-sm transition-colors {pageNumber === currentPage
+								? 'border-gray-900 bg-gray-900 text-white'
+								: 'border-gray-300 hover:border-gray-900'}"
+						>
+							{pageNumber}
+						</button>
+					{/each}
+					<button
+						type="button"
+						disabled={currentPage === totalPages}
+						onclick={() => changePage(currentPage + 1)}
+						class="border border-gray-300 px-3 py-2 text-sm transition-colors hover:border-gray-900 disabled:cursor-not-allowed disabled:opacity-40"
+					>
+						{t('Next')}
+					</button>
+				</nav>
 			{/if}
 		</div>
 	</section>

@@ -15,6 +15,7 @@
 		PRODUCT_FIELDS
 	} from '#lib/medusa/catalog.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import { site, photos } from '#lib/site.js';
 	import { dev } from '$app/env';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
@@ -28,6 +29,7 @@
 	import * as ProductParts from '#lib/components/ui/product/index.js';
 	import { Metadata } from '#lib/components/ui/seo/index.js';
 
+	const priceDisplay = getPriceDisplayContext();
 	// Live product from Medusa, looked up by its handle (`/product/{handle}`). `raw` is the
 	// untouched Medusa product, kept for the SEO structured data.
 	const result = $derived(
@@ -41,8 +43,8 @@
 			const stats = raw ? (await safe(() => getProductReviewStats({ productId: raw.id }))).data : null;
 			return {
 				raw,
-				product: raw ? toCatalogProduct(raw) : null,
-				others: list.products.map(toCatalogProduct),
+				product: raw ? toCatalogProduct(raw, priceDisplay.withoutVat) : null,
+				others: list.products.map((item) => toCatalogProduct(item, priceDisplay.withoutVat)),
 				stats
 			};
 		})
@@ -108,7 +110,18 @@
 	// Reset the choices when navigating from one product to another (the component is reused).
 	$effect(() => {
 		void page.params.handle;
+		void page.url.search;
 		// Opens on the color that was showing on the shop card (/product/handle?color=Gold), else the first.
+		const variantId = page.url.searchParams.get('v_id');
+		const requestedVariant = product?.variants.find((variant) => variant.id === variantId);
+		if (requestedVariant) {
+			const index = product?.colors.findIndex((color) => color.name === requestedVariant.color) ?? -1;
+			selectedColor = index >= 0 ? index : 0;
+			selectedSize = requestedVariant.size ?? '';
+			quantity = 1;
+			cartMessage = null;
+			return;
+		}
 		const wanted = page.url.searchParams.get('color');
 		const index = product?.colors.findIndex((c) => c.name === wanted) ?? -1;
 		selectedColor = index > 0 ? index : 0;

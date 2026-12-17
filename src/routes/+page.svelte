@@ -6,9 +6,11 @@
 	import { getProductsQuery, getProductQuery } from '#lib/medusa/catalog.remote.js';
 	import { toCatalogProduct, formatPrice, PRODUCT_FIELDS } from '#lib/medusa/catalog.js';
 	import { safe } from '#lib/medusa/safe.js';
+	import { getPriceDisplayContext } from '#lib/medusa/price-display.svelte.js';
 	import { site, photos } from '#lib/site.js';
 	import ProductMedia from '#lib/components/ProductMedia.svelte';
 
+	const priceDisplay = getPriceDisplayContext();
 	// Newest products first, plus the products the "Shop the Look" markers point at. If Medusa is
 	// unreachable the product sections simply don't render, so the editorial parts still load.
 	const lookHandles = [...new Set(site.shopTheLook.map((m) => m.handle))];
@@ -19,8 +21,8 @@
 				...lookHandles.map((handle) => getProductQuery({ slug: handle, fields: PRODUCT_FIELDS }))
 			]);
 			return {
-				products: newest.products.map(toCatalogProduct),
-				look: look.filter((p) => p !== null).map(toCatalogProduct)
+				products: newest.products.map((product) => toCatalogProduct(product, priceDisplay.withoutVat)),
+				look: look.filter((product) => product !== null).map((product) => toCatalogProduct(product, priceDisplay.withoutVat))
 			};
 		})
 	);

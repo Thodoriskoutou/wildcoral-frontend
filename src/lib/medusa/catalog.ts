@@ -1,5 +1,6 @@
 import { formatLocale } from '#lib/i18n/index.js'
 import type { StoreProduct, StoreProductVariant } from '@medusajs/types';
+import { priceForDisplay } from './price-display.js';
 
 /**
  * Turns Medusa store products into the shape the Wild Coral pages render.
@@ -19,6 +20,8 @@ export interface CatalogVariant {
 	size: string | null;
 	/** Price in the currency's main unit (Medusa v2 stores 98 for €98, not cents). */
 	price: number | null;
+	originalPrice: number | null;
+	onSale: boolean;
 	inStock: boolean;
 	/** Stock cap for the quantity picker; null when unlimited (unmanaged or backorderable). */
 	maxQuantity: number | null;
@@ -35,6 +38,8 @@ export interface CatalogProduct {
 	name: string;
 	/** Lowest variant price; null when the SDK could not resolve a pricing region. */
 	price: number | null;
+	originalPrice: number | null;
+	onSale: boolean;
 	currency: string;
 	category: string;
 	/** Product tags from Medusa (e.g. "sequin", "one-piece"), used by the shop's Style filter. */
@@ -153,7 +158,7 @@ function variantMaxQuantity(v: StoreProductVariant): number | null {
 	return Math.max(0, v.inventory_quantity ?? 0);
 }
 
-export function toCatalogProduct(p: StoreProduct): CatalogProduct {
+export function toCatalogProduct(p: StoreProduct, withoutVat = false): CatalogProduct {
 	const options = p.options ?? [];
 	const colorOption = options.find((o) => isColorOption(o.title ?? ''));
 	const sizeOption = options.find((o) => isSizeOption(o.title ?? ''));
@@ -164,12 +169,20 @@ export function toCatalogProduct(p: StoreProduct): CatalogProduct {
 	};
 
 	const variants: CatalogVariant[] = (p.variants ?? []).map((v) => {
-		const amount = v.calculated_price?.calculated_amount;
+		const price = priceForDisplay(v.calculated_price, withoutVat);
+		const amount = price?.calculated_amount;
+		const originalPrice = price?.original_amount ?? null;
 		return {
 			id: v.id,
 			color: valueOf(v, colorOption?.id),
 			size: valueOf(v, sizeOption?.id),
 			price: typeof amount === 'number' ? amount : null,
+			originalPrice: typeof originalPrice === 'number' ? originalPrice : null,
+			onSale:
+				price?.calculated_price?.price_list_type === 'sale' &&
+				typeof amount === 'number' &&
+				typeof originalPrice === 'number' &&
+				amount < originalPrice,
 			inStock: variantInStock(v),
 			maxQuantity: variantMaxQuantity(v),
 			thumbnail: (v as { thumbnail?: string | null }).thumbnail || null,
@@ -180,6 +193,12 @@ export function toCatalogProduct(p: StoreProduct): CatalogProduct {
 	});
 
 	const prices = variants.map((v) => v.price).filter((n): n is number => n !== null);
+	let lowestVariant: CatalogVariant | null = null;
+	for (const variant of variants) {
+		if (variant.price !== null && (lowestVariant === null || variant.price < (lowestVariant.price ?? Infinity))) {
+			lowestVariant = variant;
+		}
+	}
 	const currency =
 		(p.variants?.find((v) => v.calculated_price?.currency_code)?.calculated_price?.currency_code as
 			| string
@@ -195,6 +214,8 @@ export function toCatalogProduct(p: StoreProduct): CatalogProduct {
 		handle: p.handle,
 		name: p.title,
 		price: prices.length ? Math.min(...prices) : null,
+		originalPrice: lowestVariant?.originalPrice ?? null,
+		onSale: lowestVariant?.onSale ?? false,
 		currency: currency.toUpperCase(),
 		category: p.categories?.[0]?.name ?? '',
 		tags: (p.tags ?? []).map((t) => t.value).filter(Boolean),

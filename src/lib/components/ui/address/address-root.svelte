@@ -265,7 +265,9 @@
 		if (same) {
 			for (const k of ADDRESS_KEYS) form.fields[`billing_${k}`]?.set('');
 
-			updateCart({ billing_address: {} }).then((u) => u && notifyChange(u)).catch((e) => notifyError(e));
+			updateCart({ billing_address: {} })
+				.then((cart: StoreCart | undefined) => cart && notifyChange(cart))
+				.catch((error: unknown) => notifyError(error));
 		}
 	}
 

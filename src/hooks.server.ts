@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import { sequence, type Handle } from '@sveltejs/kit/hooks';
 import { getRequestEvent } from '$app/server';
-import { building } from '$app/environment';
+import { building } from '$app/env';
 import { createMedusaHandle } from 'sveltekit-medusa-sdk/server';
 
 import {
